@@ -129,7 +129,7 @@ function markdownThreadFindText(
       ? insightBreaksProcessor
       : insightProcessor
     : processor;
-  const tree = renderer.runSync(renderer.parse(markdown), markdown);
+  const tree = renderer.runSync(renderer.parse(markdown), { value: markdown });
   const paths = [
     ...extractMarkdownLinkHrefs(renderCodexInlineDirectivesAsMarkdown(markdown)).map(
       decodeMarkdownLinkEscapes,
