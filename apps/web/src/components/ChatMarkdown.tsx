@@ -16,8 +16,7 @@ import {
   SOURCE_CONTROL_MEDIA_ASSET,
 } from "@t3tools/contracts";
 import {
-  CHAT_MARKDOWN_REMARK_PLUGINS,
-  CHAT_MARKDOWN_REMARK_PLUGINS_WITH_BREAKS,
+  chatMarkdownRemarkPlugins,
   CHAT_MARKDOWN_REHYPE_PLUGINS,
   decodeMarkdownLinkEscapes,
   remarkAssistantInsights,
@@ -98,6 +97,8 @@ import { parseAssistantCitationHref } from "@t3tools/shared/assistantCitations";
 import { parseComposerContextHref } from "@t3tools/shared/composerContextReferences";
 import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
 import { AssistantCitationEmbed } from "./chat/AssistantCitationChip";
+import { codexCitationFromHastProperties } from "@t3tools/shared/codexCitations";
+import { CodexCitationChip } from "./chat/CodexCitationChip";
 import { MarkdownThreadLink } from "./chat/MarkdownThreadLink";
 import { mathKind } from "@t3tools/shared/markdownMath";
 import remarkMath from "remark-math";
@@ -1053,6 +1054,14 @@ const CHAT_MARKDOWN_COMPONENTS = {
   h4: markdownHeadingRenderer(4),
   h5: markdownHeadingRenderer(5),
   h6: markdownHeadingRenderer(6),
+  span: function MarkdownSpan({ node, children, ...props }) {
+    const citation = codexCitationFromHastProperties(node?.properties);
+    return citation ? (
+      <CodexCitationChip citation={citation} />
+    ) : (
+      <span {...props}>{children}</span>
+    );
+  },
   div: function MarkdownDiv({ node, children, ...props }) {
     const { onUseArtifactTemplate } = use(ChatMarkdownRendererContext);
     const artifactTemplate = artifactTemplateFromHastProperties(node?.properties);
@@ -1758,10 +1767,17 @@ const CHAT_MARKDOWN_COMPONENTS = {
 const REMARK_MATH: Pluggable = [remarkMath, { singleDollarTextMath: true }];
 // Shared lists, so every message with the same options shares a processor and its cache.
 const CHAT_MARKDOWN_REMARK_PLUGIN_SETS = {
-  plain: CHAT_MARKDOWN_REMARK_PLUGINS,
-  breaks: CHAT_MARKDOWN_REMARK_PLUGINS_WITH_BREAKS,
-  math: [REMARK_MATH, ...CHAT_MARKDOWN_REMARK_PLUGINS],
-  mathBreaks: [REMARK_MATH, ...CHAT_MARKDOWN_REMARK_PLUGINS_WITH_BREAKS],
+  plain: chatMarkdownRemarkPlugins(),
+  breaks: chatMarkdownRemarkPlugins({ lineBreaks: true }),
+  math: [REMARK_MATH, ...chatMarkdownRemarkPlugins()],
+  mathBreaks: [REMARK_MATH, ...chatMarkdownRemarkPlugins({ lineBreaks: true })],
+} satisfies Record<string, PluggableList>;
+
+const CHAT_MARKDOWN_STREAMING_REMARK_PLUGIN_SETS = {
+  plain: chatMarkdownRemarkPlugins({ isStreaming: true }),
+  breaks: chatMarkdownRemarkPlugins({ isStreaming: true, lineBreaks: true }),
+  math: [REMARK_MATH, ...chatMarkdownRemarkPlugins({ isStreaming: true })],
+  mathBreaks: [REMARK_MATH, ...chatMarkdownRemarkPlugins({ isStreaming: true, lineBreaks: true })],
 } satisfies Record<string, PluggableList>;
 
 const combinedPlugins = new WeakMap<PluggableList, WeakMap<PluggableList, PluggableList>>();
@@ -1848,6 +1864,7 @@ function ChatMarkdown({
   const streamingBlocks =
     props.isStreaming === true &&
     !inline &&
+    !text.includes("\uE200") &&
     extraRemarkPlugins.length === 0 &&
     !props.onTaskListChange
       ? splitMarkdownBlocks(text)
@@ -1863,7 +1880,7 @@ function ChatMarkdown({
     markdownRef.current = node;
   };
   const sharedRemarkPlugins =
-    CHAT_MARKDOWN_REMARK_PLUGIN_SETS[
+    (props.isStreaming ? CHAT_MARKDOWN_STREAMING_REMARK_PLUGIN_SETS : CHAT_MARKDOWN_REMARK_PLUGIN_SETS)[
       componentState.mathEnabled
         ? lineBreaks
           ? "mathBreaks"
