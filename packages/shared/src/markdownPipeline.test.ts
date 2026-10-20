@@ -4,6 +4,8 @@ import rehypeRaw from "rehype-raw";
 import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import type { Link, Root, RootContent } from "mdast";
+import { renderCodexCitationsAsMarkdown } from "./codexCitations.ts";
+import { parseMarkdownWithMath } from "./markdownMath.ts";
 import { searchableMessageSegments } from "./threadFindText.ts";
 import {
   CHAT_MARKDOWN_REHYPE_PLUGINS,
@@ -737,6 +739,11 @@ it("renders stable source numbers, grouped locators and opaque IDs through both 
   const tree = processor.runSync(processor.parse(markdown), { value: markdown });
   expect(markdownText(tree)).toBe(expected);
   expect(JSON.stringify(tree)).not.toContain('"href"');
+
+  const copiedTree = parseMarkdownWithMath(renderCodexCitationsAsMarkdown(markdown));
+  expect(copiedTree.children).toMatchObject([
+    { type: "paragraph", children: [{ type: "text", value: expected }] },
+  ]);
 
   const withBreaks = unified()
     .use(remarkParse)
