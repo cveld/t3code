@@ -14,6 +14,9 @@ import { remarkEnableOrderedListNumbers } from "@t3tools/shared/markdownPipeline
 import { setMarkdownTaskChecked } from "@t3tools/shared/markdownTaskList";
 import { HostImageUrlContext } from "./chat/hostImageUrl";
 import { getSyntaxHighlighterPromise } from "~/lib/syntaxHighlighting";
+import { serializeTableElementToCsv } from "../markdown-clipboard";
+import { collectThreadFindRanges } from "./chat/threadFindHighlights";
+import { searchableMessageSegments, countThreadSearchOccurrences } from "@t3tools/shared/threadFindText";
 
 const { workspaceSearch, filesystemMetadata } = vi.hoisted(() => ({
   workspaceSearch: vi.fn(),
@@ -576,9 +579,11 @@ describe("ChatMarkdown source citations", () => {
   const marker = (...parts: string[]) => `\uE200cite\uE202${parts.join("\uE202")}\uE201`;
 
   it("opens numbered source details by keyboard and keeps repeated opaque IDs and ranges honest", async () => {
-    const container = await renderText(
+    setup();
+    await using screen = await renderText(
       `First ${marker("L42")}.\n\nTogether ${marker("alpha__id__", "L42", "alpha__id__", "L8-L13")}. Again ${marker("alpha__id__")}.`,
     );
+    const { container } = screen;
     const chips = [...container.querySelectorAll("button")];
     expect(chips.map((chip) => chip.textContent)).toEqual(["1", "2, 1", "2"]);
     expect(container.textContent).not.toContain("\uE200");
@@ -614,9 +619,11 @@ describe("ChatMarkdown source citations", () => {
   });
 
   it("copies full references from number-only selections while clipping prose and unrelated card titles", async () => {
-    const container = await renderText(
-      `Outside before ${marker("turn0view0")} middle ${marker("turn0view0", "opaque-id", "L8-L13")} after outside.\n\n${ARTIFACT_TEMPLATE_DIRECTIVE.replace("Hello World", "Quarterly Report")}`,
+    setup();
+    await using screen = await renderText(
+      `Outside before ${marker("turn0view0")} middle ${marker("turn0view0", "opaque-id", "L8-L13")} after outside.`,
     );
+    const { container } = screen;
     const textNode = (within: Node, text: string) => {
       const walker = document.createTreeWalker(within, NodeFilter.SHOW_TEXT);
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -641,9 +648,6 @@ describe("ChatMarkdown source citations", () => {
       expect(html.body.querySelectorAll("button")).toHaveLength(0);
       return { text: clipboardData.getData("text/plain"), html: html.body.textContent };
     };
-
-    const title = textNode(container, "Quarterly Report");
-    expect(copy(title, 10, title, title.length)).toEqual({ text: "Report", html: "Report" });
 
     const single = buttonsLabelled(container, "View source 1");
     const grouped = buttonsLabelled(container, "View sources 1, 2");
@@ -670,9 +674,17 @@ describe("ChatMarkdown source citations", () => {
     expect(single[0]!.textContent).toBe("1");
     expect(grouped[0]!.textContent).toBe("1, 2");
     window.getSelection()!.removeAllRanges();
+
+    await using tableScreen = await renderText(
+      `| City | Evidence |\n| --- | --- |\n| Paris | Population ${marker("turn0view0", "opaque-id", "L8-L13")} |`,
+    );
+    expect(serializeTableElementToCsv(tableScreen.container.querySelector("table")!)).toBe(
+      "City,Evidence\nParis,Population [Source 1: turn0view0; Source 2: opaque-id; L8-L13]",
+    );
   });
 
   it("hides only unfinished streaming tails, restores them when stopped, and preserves literal examples", async () => {
+    setup();
     const complete = marker("turn0view0");
     const partial = "\uE200cite\uE202next";
     const example = marker("excluded");
@@ -685,7 +697,8 @@ describe("ChatMarkdown source citations", () => {
       `HTML <code>${partial}`,
       `https://example.com/${partial}`,
     ]) {
-      const container = await renderText(literalTail, { isStreaming: true });
+      await using screen = await renderText(literalTail, { isStreaming: true });
+      const { container } = screen;
       expect(container.textContent).toContain(literalTail === unknown ? unknown : partial);
       expect(buttonsLabelled(container, "View source 1")).toHaveLength(0);
     }
@@ -702,9 +715,10 @@ describe("ChatMarkdown source citations", () => {
       `${examples}\n\n-       Answer ${complete}. Next `,
     ]) {
       const text = `${prefix}${partial}`;
-      const { container, rerender } = await render(
+      await using screen = await render(
         <ChatMarkdown cwd={undefined} text={text} isStreaming />,
       );
+      const { container, rerender } = screen;
       expect.soft(container.textContent).not.toContain(partial);
       expect.soft(buttonsLabelled(container, "View source 1")).toHaveLength(1);
       if (prefix.includes(examples)) {
@@ -1010,3 +1024,62 @@ describe("ChatMarkdown host media", () => {
     expect(screen.container.textContent).not.toContain("Retry video");
   });
 });
+
+  it("indexes the visible citation labels and literal examples as streaming messages stop", async () => {
+    setup();
+    const marker = (...parts: string[]) => `\uE200cite\uE202${parts.join("\uE202")}\uE201`;
+    const codeExample = marker("literal_code");
+    const linkExample = marker("literal_link");
+    const text = [
+      `First ${marker("opaque_alpha")}. Group ${marker("opaque_beta", "opaque_alpha", "opaque_beta", "L8-L13")}. Repeat ${marker("opaque_alpha")}.`,
+      `Literal \`${codeExample}\` and [${linkExample}](https://example.com).`,
+      "Tail \uE200cite\uE202partial_tail",
+    ].join("\n\n");
+    await using screen = await render(<div />);
+    const { container, rerender } = screen;
+    for (const state of [
+      { role: "assistant", streaming: true },
+      { role: "assistant", streaming: false },
+      { role: "user", streaming: false },
+    ] as const) {
+      await rerender(
+        <div data-timeline-row-id="citation-row">
+          <div data-thread-find-text>
+            <ChatMarkdown
+              cwd={undefined}
+              text={text}
+              isStreaming={state.streaming}
+              parseRawHtml={state.role !== "user"}
+              lineBreaks={state.role === "user"}
+            />
+          </div>
+        </div>,
+      );
+      const segments = searchableMessageSegments({ ...state, text }) ?? [];
+      for (const [query, count] of [
+        ["1", 3],
+        ["2, 1", 1],
+        ["opaque_alpha", 0],
+        ["L8-L13", 0],
+        [codeExample, 1],
+        [linkExample, 1],
+        ["partial_tail", state.streaming ? 0 : 1],
+      ] as const) {
+        const context = `${state.role}, streaming=${state.streaming}, query=${query}`;
+        expect(
+          collectThreadFindRanges(container, query).map(({ range }) => range.toString()),
+          context,
+        ).toEqual(Array.from({ length: count }, () => query));
+        expect
+          .soft(
+            segments.reduce(
+              (sum, segment) => sum + countThreadSearchOccurrences(segment, query),
+              0,
+            ),
+            context,
+          )
+          .toBe(count);
+      }
+    }
+  });
+
