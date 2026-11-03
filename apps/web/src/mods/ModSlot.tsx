@@ -1,0 +1,222 @@
+import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import {
+  clampModHeight,
+  type EnvironmentId,
+  type ModManifest,
+  type ModSlot as ModSlotName,
+  type ProjectId,
+  type ThreadId,
+} from "@t3tools/contracts";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+
+import { ThreadDetailsSection } from "../components/chat/ThreadDetailsSection";
+import { useTheme } from "../hooks/useTheme";
+import { readLocalApi } from "../localApi";
+import { appAtomRegistry, subscribeAtomChanges } from "../rpc/atomRegistry";
+import { useProject } from "../state/entities";
+import { modFetch, modRead } from "../state/mods";
+import { useEnvironmentQuery } from "../state/query";
+import { environmentThreadDetails } from "../state/threads";
+import { useAtomCommand } from "../state/use-atom-command";
+import { buildModDocument, MOD_SANDBOX } from "./modDocument";
+import {
+  parseModMessage,
+  parseOpenableUrl,
+  type HostToModMessage,
+  type ModThreadEntry,
+} from "./modMessages";
+import { buildModThreadEntries } from "./modThread";
+import { useMods } from "./useMods";
+
+const THREAD_DEBOUNCE_MS = 250;
+const NO_ENTRIES: ReadonlyArray<ModThreadEntry> = [];
+
+function failureMessage(failure: unknown): string {
+  // Mod errors carry fixed text that names no address, so it is safe to hand back to the mod.
+  return failure instanceof Error && failure.message.length > 0
+    ? failure.message
+    : "The request could not be completed.";
+}
+
+function postToFrame(frame: HTMLIFrameElement | null, message: HostToModMessage) {
+  // A sandboxed document has an opaque origin, so "*" is the only target that reaches it.
+  frame?.contentWindow?.postMessage(message, "*");
+}
+
+interface ModSlotProps {
+  readonly slot: ModSlotName;
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly projectId: ProjectId;
+  /** A draft has no thread on the server yet, so there is nothing to send. */
+  readonly isServerThread: boolean;
+}
+
+/** Renders every installed mod that declares `slot`, and nothing at all when there are none. */
+export function ModSlot(props: ModSlotProps) {
+  const mods = useMods(props.environmentId, props.slot);
+  if (mods.length === 0) return null;
+  return mods.map((mod) =>
+    props.slot === "thread-details-side" ? (
+      <ThreadDetailsSection
+        key={mod.id}
+        headingId={`thread-details-mod-${mod.id}-heading`}
+        title={mod.name}
+      >
+        <ModFrame mod={mod} {...props} />
+      </ThreadDetailsSection>
+    ) : (
+      <div key={mod.id} className="mb-1.5 overflow-hidden rounded-xl">
+        <ModFrame mod={mod} {...props} />
+      </div>
+    ),
+  );
+}
+
+function ModFrame({ mod, ...props }: ModSlotProps & { readonly mod: ModManifest }) {
+  const { resolvedTheme } = useTheme();
+  const project = useProject(scopeProjectRef(props.environmentId, props.projectId));
+  const read = useEnvironmentQuery(
+    modRead({ environmentId: props.environmentId, input: { id: mod.id } }),
+  );
+  const fetchForMod = useAtomCommand(modFetch, { reportFailure: false });
+  const [reportedHeight, setReportedHeight] = useState<number | null>(null);
+  const frameRef = useRef<HTMLIFrameElement | null>(null);
+  // The document the mod last said it is ready in; a reloaded document has not said it yet.
+  const readyDocumentRef = useRef<string | null>(null);
+
+  const html = read.data?.html;
+  const srcDoc = html === undefined ? undefined : buildModDocument(html);
+  const height = clampModHeight(reportedHeight ?? mod.height);
+  const projectName = project?.title ?? null;
+  const cwd = project?.workspaceRoot ?? null;
+  const threadRef = props.isServerThread
+    ? scopeThreadRef(props.environmentId, props.threadId)
+    : null;
+
+  const post = (message: HostToModMessage) => postToFrame(frameRef.current, message);
+  const sendContext = () =>
+    post({
+      type: "t3.context",
+      slot: props.slot,
+      threadId: props.threadId,
+      projectName,
+      cwd,
+      theme: resolvedTheme,
+    });
+  const readEntries = () =>
+    threadRef === null
+      ? NO_ENTRIES
+      : buildModThreadEntries(
+          appAtomRegistry.get(environmentThreadDetails.visibleTurnItemsAtom(threadRef)),
+        );
+  const sendThread = () => post({ type: "t3.thread", entries: readEntries() });
+
+  const onModMessage = useEffectEvent((event: MessageEvent) => {
+    const frame = frameRef.current;
+    // Only the frame this component owns may talk to it; any other window is ignored.
+    if (frame === null || frame.contentWindow === null || event.source !== frame.contentWindow) {
+      return;
+    }
+    const message = parseModMessage(event.data);
+    if (message === null) return;
+    switch (message.type) {
+      case "t3.ready":
+        readyDocumentRef.current = srcDoc ?? null;
+        sendContext();
+        sendThread();
+        return;
+      case "t3.resize":
+        setReportedHeight(clampModHeight(message.height));
+        return;
+      case "t3.open": {
+        const url = parseOpenableUrl(message.url);
+        if (url !== null)
+          void readLocalApi()
+            ?.shell.openExternal(url)
+            .catch(() => undefined);
+        return;
+      }
+      case "t3.fetch": {
+        const requestId = message.requestId;
+        void fetchForMod({
+          environmentId: props.environmentId,
+          input: { id: mod.id, url: message.url },
+        }).then((result) =>
+          post(
+            result._tag === "Success"
+              ? {
+                  type: "t3.fetch.result",
+                  requestId,
+                  status: result.value.status,
+                  text: result.value.text,
+                }
+              : {
+                  type: "t3.fetch.error",
+                  requestId,
+                  message: failureMessage(squashAtomCommandFailure(result)),
+                },
+          ),
+        );
+        return;
+      }
+    }
+  });
+
+  // A layout effect, so the listener is there before the frame's document starts and can say t3.ready.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- listens for postMessage from the mod's sandboxed frame, which only a window listener can receive
+  useLayoutEffect(() => {
+    const listener = (event: MessageEvent) => onModMessage(event);
+    window.addEventListener("message", listener);
+    return () => window.removeEventListener("message", listener);
+  }, []);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pushes the changed thread context into the mod's frame
+  useEffect(() => {
+    if (srcDoc === undefined || readyDocumentRef.current !== srcDoc) return;
+    postToFrame(frameRef.current, {
+      type: "t3.context",
+      slot: props.slot,
+      threadId: props.threadId,
+      projectName,
+      cwd,
+      theme: resolvedTheme,
+    });
+  }, [props.slot, props.threadId, projectName, cwd, resolvedTheme, srcDoc]);
+
+  const pushThread = useEffectEvent(() => {
+    if (srcDoc !== undefined && readyDocumentRef.current === srcDoc) sendThread();
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- streams the thread's text into the mod's frame from the atom registry, outside React's render
+  useEffect(() => {
+    if (!props.isServerThread) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const unsubscribe = subscribeAtomChanges(
+      environmentThreadDetails.visibleTurnItemsAtom(
+        scopeThreadRef(props.environmentId, props.threadId),
+      ),
+      () => {
+        // Streaming text changes this many times a second; the mod needs the settled picture.
+        clearTimeout(timer);
+        timer = setTimeout(() => pushThread(), THREAD_DEBOUNCE_MS);
+      },
+    );
+    return () => {
+      clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [props.environmentId, props.threadId, props.isServerThread]);
+
+  if (srcDoc === undefined) return null;
+  return (
+    <iframe
+      ref={frameRef}
+      title={mod.name}
+      sandbox={MOD_SANDBOX}
+      srcDoc={srcDoc}
+      className="block w-full border-0"
+      style={{ height }}
+    />
+  );
+}

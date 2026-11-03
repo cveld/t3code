@@ -1,0 +1,46 @@
+import { describe, expect, it } from "vite-plus/test";
+
+import { parseModMessage, parseOpenableUrl } from "./modMessages.ts";
+
+describe("parseModMessage", () => {
+  it.each([
+    [{ type: "t3.ready" }],
+    [{ type: "t3.resize", height: 80 }],
+    [{ type: "t3.fetch", requestId: "1", url: "https://ledger.example.com/x" }],
+    [{ type: "t3.open", url: "https://example.com" }],
+  ])("accepts %j", (message) => {
+    expect(parseModMessage(message)).toEqual(message);
+  });
+
+  it.each([
+    ["a non-object", "t3.ready"],
+    ["null", null],
+    ["an unknown type", { type: "t3.eval", code: "1" }],
+    ["a resize without a number", { type: "t3.resize", height: "80" }],
+    ["a resize that is not finite", { type: "t3.resize", height: Number.POSITIVE_INFINITY }],
+    ["a fetch without a request id", { type: "t3.fetch", url: "https://example.com" }],
+    ["a fetch url that is not text", { type: "t3.fetch", requestId: "1", url: 5 }],
+    ["an oversized url", { type: "t3.open", url: `https://example.com/${"x".repeat(3_000)}` }],
+  ])("ignores %s", (_name, message) => {
+    expect(parseModMessage(message)).toBeNull();
+  });
+});
+
+describe("parseOpenableUrl", () => {
+  it("passes https urls only", () => {
+    expect(parseOpenableUrl("https://dev.azure.com/o/p/_workitems/edit/1")).toBe(
+      "https://dev.azure.com/o/p/_workitems/edit/1",
+    );
+    for (const url of [
+      "http://example.com",
+      "javascript:alert(1)",
+      "file:///C:/secret.txt",
+      "data:text/html,x",
+      "https://user:pw@example.com",
+      "not a url",
+      "",
+    ]) {
+      expect(parseOpenableUrl(url)).toBeNull();
+    }
+  });
+});
