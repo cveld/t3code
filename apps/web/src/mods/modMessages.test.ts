@@ -8,6 +8,7 @@ describe("parseModMessage", () => {
     [{ type: "t3.resize", height: 80 }],
     [{ type: "t3.fetch", requestId: "1", url: "https://ledger.example.com/x" }],
     [{ type: "t3.open", url: "https://example.com" }],
+    [{ type: "t3.openInPane", url: "https://example.com" }],
   ])("accepts %j", (message) => {
     expect(parseModMessage(message)).toEqual(message);
   });
@@ -21,6 +22,11 @@ describe("parseModMessage", () => {
     ["a fetch without a request id", { type: "t3.fetch", url: "https://example.com" }],
     ["a fetch url that is not text", { type: "t3.fetch", requestId: "1", url: 5 }],
     ["an oversized url", { type: "t3.open", url: `https://example.com/${"x".repeat(3_000)}` }],
+    [
+      "an oversized pane url",
+      { type: "t3.openInPane", url: `https://example.com/${"x".repeat(3_000)}` },
+    ],
+    ["a pane open without a url", { type: "t3.openInPane" }],
   ])("ignores %s", (_name, message) => {
     expect(parseModMessage(message)).toBeNull();
   });
