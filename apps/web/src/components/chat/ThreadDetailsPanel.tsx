@@ -24,6 +24,7 @@ import { ThreadDetailsCard } from "./ThreadDetailsCard";
 import { OpenInPicker } from "./OpenInPicker";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { ModSlot } from "../../mods/ModSlot";
+import type { ModUsageSource } from "../../mods/modUsage";
 import { ThreadAutomationsPanel } from "./ThreadAutomationsPanel";
 import { ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
 import { ThreadServersPanel } from "./ThreadServersPanel";
@@ -92,6 +93,8 @@ interface ThreadDetailsPanelProps extends Pick<
   ) => Promise<ProjectScriptActionResult>;
   onDeleteProjectScript: (scriptId: string) => Promise<ProjectScriptActionResult>;
   usage: ThreadDetailsUsageInput;
+  /** What UI mods are told about context size, token use and limits. */
+  modUsage?: ModUsageSource;
 }
 
 export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
@@ -298,6 +301,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                   threadId={props.threadId}
                   projectId={props.projectId}
                   isServerThread={props.isServerThread}
+                  {...(props.modUsage ? { usage: props.modUsage } : {})}
                 />
               ) : null}
 
