@@ -10,12 +10,16 @@ import {
 } from "@t3tools/contracts";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 
+import { canOpenLinksInApp } from "../browser/browserLinkTarget";
+import { openUrlInPreview } from "../browser/openFileInPreview";
+import { recordVisitForThread } from "../browserHistoryStore";
 import { ThreadDetailsSection } from "../components/chat/ThreadDetailsSection";
 import { useTheme } from "../hooks/useTheme";
 import { readLocalApi } from "../localApi";
 import { appAtomRegistry, subscribeAtomChanges } from "../rpc/atomRegistry";
 import { useProject } from "../state/entities";
 import { modFetch, modRead } from "../state/mods";
+import { previewEnvironment } from "../state/preview";
 import { useEnvironmentQuery } from "../state/query";
 import { environmentThreadDetails } from "../state/threads";
 import { useAtomCommand } from "../state/use-atom-command";
@@ -86,6 +90,7 @@ function ModFrame({ mod, ...props }: ModSlotProps & { readonly mod: ModManifest 
     modRead({ environmentId: props.environmentId, input: { id: mod.id } }),
   );
   const fetchForMod = useAtomCommand(modFetch, { reportFailure: false });
+  const openPreview = useAtomCommand(previewEnvironment.open, { reportFailure: false });
   const [reportedHeight, setReportedHeight] = useState<number | null>(null);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   // The document the mod last said it is ready in; a reloaded document has not said it yet.
@@ -101,6 +106,21 @@ function ModFrame({ mod, ...props }: ModSlotProps & { readonly mod: ModManifest 
     : null;
 
   const post = (message: HostToModMessage) => postToFrame(frameRef.current, message);
+  const openExternal = (url: string) =>
+    void readLocalApi()
+      ?.shell.openExternal(url)
+      .catch(() => undefined);
+  // A tab of the thread's right panel; the normal browser takes over where that is not possible.
+  const openInPane = async (url: string) => {
+    if (threadRef !== null && canOpenLinksInApp(threadRef)) {
+      const result = await openUrlInPreview({ threadRef, url, openPreview });
+      if (result._tag === "Success") {
+        recordVisitForThread(threadRef, url);
+        return;
+      }
+    }
+    openExternal(url);
+  };
   const sendContext = () =>
     post({
       type: "t3.context",
@@ -142,10 +162,12 @@ function ModFrame({ mod, ...props }: ModSlotProps & { readonly mod: ModManifest 
         return;
       case "t3.open": {
         const url = parseOpenableUrl(message.url);
-        if (url !== null)
-          void readLocalApi()
-            ?.shell.openExternal(url)
-            .catch(() => undefined);
+        if (url !== null) openExternal(url);
+        return;
+      }
+      case "t3.openInPane": {
+        const url = parseOpenableUrl(message.url);
+        if (url !== null) void openInPane(url);
         return;
       }
       case "t3.fetch": {

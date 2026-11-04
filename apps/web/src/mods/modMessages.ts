@@ -15,7 +15,18 @@ const ModOpen = Schema.Struct({
   url: Schema.String.check(Schema.isMaxLength(2_048)),
 });
 
-export const ModToHostMessage = Schema.Union([ModReady, ModResize, ModFetch, ModOpen]);
+const ModOpenInPane = Schema.Struct({
+  type: Schema.Literal("t3.openInPane"),
+  url: Schema.String.check(Schema.isMaxLength(2_048)),
+});
+
+export const ModToHostMessage = Schema.Union([
+  ModReady,
+  ModResize,
+  ModFetch,
+  ModOpen,
+  ModOpenInPane,
+]);
 export type ModToHostMessage = typeof ModToHostMessage.Type;
 
 const decodeModMessage = Schema.decodeUnknownOption(ModToHostMessage);
