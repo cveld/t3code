@@ -50,6 +50,7 @@ A mod sends:
 - `{ type: "t3.resize", height }` to change its height, clamped to 40 to 600 pixels.
 - `{ type: "t3.fetch", requestId, url }` to read a page. T3 Code makes a plain GET from the environment's machine, so it can reach addresses only that machine can. The URL's origin must be in the mod's `connect` list. There are no cookies or credentials, redirects aren't followed (the answer is the redirect itself), the answer is cut off with an error above 1 MiB, and the call gives up after 5 seconds. A reply arrives for non-2xx statuses too.
 - `{ type: "t3.open", url }` to open an `https` link in your normal browser. Links of any other kind are ignored.
+- `{ type: "t3.openInPane", url }` to open an `https` link in a browser tab of the thread's right panel. It falls back to your normal browser when the thread has no tab to open it in (a draft, or an environment without the preview browser), or when opening the tab fails. Links of any other kind are ignored.
 
 ## Security
 

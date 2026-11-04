@@ -14,6 +14,9 @@ const mock = vi.hoisted(() => ({
   fetched: [] as Array<{ id: string; url: string }>,
   fetchFails: false,
   opened: [] as string[],
+  panes: [] as string[],
+  paneAvailable: true,
+  paneFails: false,
 }));
 
 vi.mock("./useMods", () => ({ useMods: () => mock.mods }));
@@ -29,6 +32,15 @@ vi.mock("../state/use-atom-command", () => ({
     return mock.fetchFails
       ? AsyncResult.failure(Cause.fail(new ModsError({ reason: "origin-not-allowed", id: "demo" })))
       : { _tag: "Success", value: { status: 200, text: "ok" } };
+  },
+}));
+vi.mock("../state/preview", () => ({ previewEnvironment: { open: {} } }));
+vi.mock("../browserHistoryStore", () => ({ recordVisitForThread: () => undefined }));
+vi.mock("../browser/browserLinkTarget", () => ({ canOpenLinksInApp: () => mock.paneAvailable }));
+vi.mock("../browser/openFileInPreview", () => ({
+  openUrlInPreview: async (input: { url: string }) => {
+    mock.panes.push(input.url);
+    return mock.paneFails ? { _tag: "Failure" } : { _tag: "Success" };
   },
 }));
 vi.mock("../localApi", () => ({
@@ -64,6 +76,9 @@ function setup(html = ECHO_MOD, mods: unknown[] = [manifest]) {
   mock.html = html;
   mock.fetched = [];
   mock.opened = [];
+  mock.panes = [];
+  mock.paneAvailable = true;
+  mock.paneFails = false;
   mock.fetchFails = false;
 }
 
@@ -76,6 +91,21 @@ const slot = (
     isServerThread={false}
   />
 );
+
+const serverSlot = (
+  <ModSlot
+    slot="composer-above"
+    environmentId={"env-1" as never}
+    threadId={"thread-1" as never}
+    projectId={"project-1" as never}
+    isServerThread
+  />
+);
+
+const OPEN_IN_PANE_MOD = `<body><script>
+  parent.postMessage({ type: "t3.openInPane", url: "javascript:alert(1)" }, "*");
+  parent.postMessage({ type: "t3.openInPane", url: "https://example.atlassian.net/browse/NC-14" }, "*");
+</script></body>`;
 
 const echoed = (type: string) =>
   mock.fetched
@@ -189,4 +219,38 @@ it("answers a refused t3.fetch with the error, and a granted one with status and
     status: 200,
     text: "ok",
   });
+});
+
+it("opens an https link in a tab of the thread's panel and drops every other scheme", async () => {
+  setup(OPEN_IN_PANE_MOD);
+  await using _screen = await render(serverSlot, { router: false });
+
+  await vi.waitFor(() => expect(mock.panes).toHaveLength(1));
+  expect(mock.panes).toEqual(["https://example.atlassian.net/browse/NC-14"]);
+  expect(mock.opened).toEqual([]);
+});
+
+it("opens a pane link in the browser when the thread has no tab to open it in", async () => {
+  setup(OPEN_IN_PANE_MOD);
+  await using _screen = await render(slot, { router: false });
+
+  await vi.waitFor(() => expect(mock.opened).toHaveLength(1));
+  expect(mock.opened).toEqual(["https://example.atlassian.net/browse/NC-14"]);
+  expect(mock.panes).toEqual([]);
+});
+
+it("opens a pane link in the browser when the preview browser is unavailable or fails", async () => {
+  setup(OPEN_IN_PANE_MOD);
+  mock.paneAvailable = false;
+  {
+    await using _screen = await render(serverSlot, { router: false });
+    await vi.waitFor(() => expect(mock.opened).toHaveLength(1));
+    expect(mock.panes).toEqual([]);
+  }
+
+  setup(OPEN_IN_PANE_MOD);
+  mock.paneFails = true;
+  await using _screen = await render(serverSlot, { router: false });
+  await vi.waitFor(() => expect(mock.opened).toHaveLength(1));
+  expect(mock.opened).toEqual(["https://example.atlassian.net/browse/NC-14"]);
 });
