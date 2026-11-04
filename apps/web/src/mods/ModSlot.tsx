@@ -71,7 +71,8 @@ export function ModSlot(props: ModSlotProps) {
         <ModFrame mod={mod} {...props} />
       </ThreadDetailsSection>
     ) : (
-      <div key={mod.id} className="mb-1.5 overflow-hidden rounded-xl">
+      // The mod document is transparent and the timeline scrolls behind this slot, so it needs its own surface.
+      <div key={mod.id} className="mb-1.5 overflow-hidden rounded-xl bg-card">
         <ModFrame mod={mod} {...props} />
       </div>
     ),
