@@ -60,6 +60,48 @@ export interface ModThreadMessage {
   readonly entries: ReadonlyArray<ModThreadEntry>;
 }
 
+/** Main-agent token use of one model across the thread; input is split by how it was billed. */
+export interface ModUsageModel {
+  /** The provider's model id, or "unknown" when a turn named none or several. */
+  readonly model: string;
+  readonly turns: number;
+  readonly uncachedInputTokens: number;
+  readonly cacheReadTokens: number;
+  readonly cacheWriteTokens: number;
+  readonly outputTokens: number;
+}
+
+export interface ModUsageWindow {
+  readonly id: string;
+  readonly kind: "session" | "weekly" | "monthly" | "other";
+  readonly label: string;
+  readonly usedPercent: number;
+  readonly resetsAt: string | null;
+  readonly windowDurationMins: number | null;
+}
+
+/** The thread's context size, token use and the provider's limit windows, as the thread details show them. */
+export interface ModUsageMessage {
+  readonly type: "t3.usage";
+  readonly context: {
+    readonly usedTokens: number;
+    readonly maxTokens: number | null;
+    readonly autoCompactThreshold: number | null;
+  } | null;
+  readonly models: ReadonlyArray<ModUsageModel>;
+  /** Subagent and compaction work: the provider reports it without a cache split or a model. */
+  readonly other: { readonly inputTokens: number; readonly outputTokens: number };
+  /** Turns whose usage is missing or partial, so the totals are a lower bound. */
+  readonly incompleteTurns: number;
+  /** The thread's model, for turns that named none. */
+  readonly fallbackModel: string | null;
+  readonly limits: {
+    readonly windows: ReadonlyArray<ModUsageWindow>;
+    /** Why the windows are missing, when the provider said so. */
+    readonly notice: string | null;
+  } | null;
+}
+
 export type ModFetchReply =
   | {
       readonly type: "t3.fetch.result";
@@ -69,4 +111,8 @@ export type ModFetchReply =
     }
   | { readonly type: "t3.fetch.error"; readonly requestId: string; readonly message: string };
 
-export type HostToModMessage = ModContextMessage | ModThreadMessage | ModFetchReply;
+export type HostToModMessage =
+  | ModContextMessage
+  | ModThreadMessage
+  | ModUsageMessage
+  | ModFetchReply;

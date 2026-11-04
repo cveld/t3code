@@ -27,6 +27,8 @@ import {
   type ModThreadEntry,
 } from "./modMessages";
 import { buildModThreadEntries } from "./modThread";
+import type { ModUsageSource } from "./modUsage";
+import { useModUsage } from "./useModUsage";
 import { useMods } from "./useMods";
 
 const THREAD_DEBOUNCE_MS = 250;
@@ -51,6 +53,8 @@ interface ModSlotProps {
   readonly projectId: ProjectId;
   /** A draft has no thread on the server yet, so there is nothing to send. */
   readonly isServerThread: boolean;
+  /** Context size, token use and limits; a mod hears nothing about them when this is left out. */
+  readonly usage?: ModUsageSource;
 }
 
 /** Renders every installed mod that declares `slot`, and nothing at all when there are none. */
@@ -112,6 +116,10 @@ function ModFrame({ mod, ...props }: ModSlotProps & { readonly mod: ModManifest 
           appAtomRegistry.get(environmentThreadDetails.visibleTurnItemsAtom(threadRef)),
         );
   const sendThread = () => post({ type: "t3.thread", entries: readEntries() });
+  const { message: usageMessage, key: usageKey } = useModUsage(props.usage);
+  const sendUsage = () => {
+    if (usageMessage !== null) post(usageMessage);
+  };
 
   const onModMessage = useEffectEvent((event: MessageEvent) => {
     const frame = frameRef.current;
@@ -126,6 +134,7 @@ function ModFrame({ mod, ...props }: ModSlotProps & { readonly mod: ModManifest 
         readyDocumentRef.current = srcDoc ?? null;
         sendContext();
         sendThread();
+        sendUsage();
         return;
       case "t3.resize":
         setReportedHeight(clampModHeight(message.height));
@@ -184,6 +193,14 @@ function ModFrame({ mod, ...props }: ModSlotProps & { readonly mod: ModManifest 
       theme: resolvedTheme,
     });
   }, [props.slot, props.threadId, projectName, cwd, resolvedTheme, srcDoc]);
+
+  const pushUsage = useEffectEvent(() => {
+    if (srcDoc !== undefined && readyDocumentRef.current === srcDoc) sendUsage();
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pushes the changed usage figures into the mod's frame
+  useEffect(() => {
+    if (usageKey !== null) pushUsage();
+  }, [usageKey]);
 
   const pushThread = useEffectEvent(() => {
     if (srcDoc !== undefined && readyDocumentRef.current === srcDoc) sendThread();
