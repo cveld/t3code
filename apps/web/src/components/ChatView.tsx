@@ -364,6 +364,7 @@ import { useIncrementalTimelineEntries } from "../hooks/useIncrementalTimelineEn
 import { useRightPanelSurfaceClose } from "../hooks/useRightPanelSurfaceClose";
 import { ComposerBannerStack, type ComposerBannerStackItem } from "./chat/ComposerBannerStack";
 import { ModSlot } from "../mods/ModSlot";
+import type { ModUsageSource } from "../mods/modUsage";
 import { modelFallbackBannerItem } from "./chat/ComposerUsageLimits";
 import { ComposerSurface } from "./chat/ComposerSurface";
 import { resolveThreadSyncPhase } from "../threadSync";
@@ -436,6 +437,7 @@ const ACTIVE_RUN_STATUSES: ReadonlySet<string> = new Set([
 ]);
 const EMPTY_PROVIDER_MODELS: ServerProvider["models"] = [];
 const EMPTY_USAGE_LIMIT_SOURCES: UsageLimitSourceSnapshots = [];
+const EMPTY_PROVIDER_TURNS: ModUsageSource["providerTurns"] = [];
 import type { CodexArtifactTemplate } from "@t3tools/shared/codexArtifactTemplates";
 
 const EMPTY_FEEDBACK_SUBMISSIONS: ReadonlyArray<CodexFeedbackSubmission> = [];
@@ -1605,6 +1607,14 @@ export default function ChatView(props: ChatViewProps) {
     activeThreadLiveTokenUsage,
     activeProviderThread,
   );
+  const modUsage: ModUsageSource = {
+    contextWindow: activeContextWindow,
+    providerTurns: serverProjection?.providerTurns ?? EMPTY_PROVIDER_TURNS,
+    fallbackModel: reportedModelSelection?.model ?? activeThread?.modelSelection.model ?? null,
+    providerInstanceId: activeProviderInstanceId,
+    providers: providerStatuses,
+    sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
+  };
   const pendingBackgroundTasks = deriveThreadPendingBackgroundTasks(serverProjection);
   const activeWorkStartedAt =
     deriveActiveWorkStartedAt(activeActivityRun, activeRuntime, localDispatchStartedAt) ??
@@ -3835,6 +3845,7 @@ export default function ChatView(props: ChatViewProps) {
                         threadId={activeThread.id}
                         projectId={activeThread.projectId}
                         isServerThread={isServerThread}
+                        usage={modUsage}
                       />
                     )}
                     <div className="relative">
@@ -4217,6 +4228,7 @@ export default function ChatView(props: ChatViewProps) {
                     sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
                     contextWindow: activeContextWindow,
                   }}
+                  modUsage={modUsage}
                 />
 
                 <PullRequestThreadDialogHost
