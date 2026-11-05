@@ -5,6 +5,9 @@ import { expect, it, vi } from "vite-plus/test";
 
 import "~/index.css";
 
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+
+import { useComposerDraftStore } from "../composerDraftStore";
 import { render } from "../../test/render";
 import { ModSlot } from "./ModSlot";
 
@@ -253,4 +256,32 @@ it("opens a pane link in the browser when the preview browser is unavailable or 
   await using _screen = await render(serverSlot, { router: false });
   await vi.waitFor(() => expect(mock.opened).toHaveLength(1));
   expect(mock.opened).toEqual(["https://example.atlassian.net/browse/NC-14"]);
+});
+
+const DRAFT_MOD = `<body><script>
+  parent.postMessage({ type: "t3.draftPrompt", text: "Record PR 2884 in the ledger." }, "*");
+  parent.postMessage({ type: "t3.fetch", requestId: "after", url: "https://echo.invalid/after" }, "*");
+</script></body>`;
+
+const threadRef = scopeThreadRef("env-1" as never, "thread-1" as never);
+const composerPrompt = () => useComposerDraftStore.getState().getComposerDraft(threadRef)?.prompt;
+
+it("puts a mod's draft below what is already typed in the composer, without sending it", async () => {
+  setup(DRAFT_MOD);
+  useComposerDraftStore.getState().setPrompt(threadRef, "Fix the pipeline.");
+  await using _screen = await render(serverSlot, { router: false });
+
+  await vi.waitFor(() =>
+    expect(composerPrompt()).toBe("Fix the pipeline.\n\nRecord PR 2884 in the ledger."),
+  );
+});
+
+it("drops a draft when the thread is not on the server yet", async () => {
+  setup(DRAFT_MOD);
+  useComposerDraftStore.getState().setPrompt(threadRef, "Keep me.");
+  await using _screen = await render(slot, { router: false });
+
+  // The mod's fetch comes after its draft and the host answers in order, so the draft has been handled.
+  await vi.waitFor(() => expect(mock.fetched).toHaveLength(1));
+  expect(composerPrompt()).toBe("Keep me.");
 });

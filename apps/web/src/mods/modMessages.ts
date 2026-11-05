@@ -20,12 +20,19 @@ const ModOpenInPane = Schema.Struct({
   url: Schema.String.check(Schema.isMaxLength(2_048)),
 });
 
+/** Text for the composer of the thread the mod sits in. It is a draft: the person reads it and sends it. */
+const ModDraftPrompt = Schema.Struct({
+  type: Schema.Literal("t3.draftPrompt"),
+  text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(4_000)),
+});
+
 export const ModToHostMessage = Schema.Union([
   ModReady,
   ModResize,
   ModFetch,
   ModOpen,
   ModOpenInPane,
+  ModDraftPrompt,
 ]);
 export type ModToHostMessage = typeof ModToHostMessage.Type;
 
@@ -45,6 +52,12 @@ export function parseOpenableUrl(value: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** The composer text after a mod drafts `text`: below what the person already typed, never over it. */
+export function appendDraftPrompt(existing: string, text: string): string {
+  const kept = existing.replace(/\s+$/, "");
+  return kept.length === 0 ? text : `${kept}\n\n${text}`;
 }
 
 export interface ModContextMessage {
