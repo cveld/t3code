@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { parseModMessage, parseOpenableUrl } from "./modMessages.ts";
+import { appendDraftPrompt, parseModMessage, parseOpenableUrl } from "./modMessages.ts";
 
 describe("parseModMessage", () => {
   it.each([
@@ -9,6 +9,7 @@ describe("parseModMessage", () => {
     [{ type: "t3.fetch", requestId: "1", url: "https://ledger.example.com/x" }],
     [{ type: "t3.open", url: "https://example.com" }],
     [{ type: "t3.openInPane", url: "https://example.com" }],
+    [{ type: "t3.draftPrompt", text: "Record PR 2884 in the ledger." }],
   ])("accepts %j", (message) => {
     expect(parseModMessage(message)).toEqual(message);
   });
@@ -27,6 +28,9 @@ describe("parseModMessage", () => {
       { type: "t3.openInPane", url: `https://example.com/${"x".repeat(3_000)}` },
     ],
     ["a pane open without a url", { type: "t3.openInPane" }],
+    ["an empty draft", { type: "t3.draftPrompt", text: "" }],
+    ["an oversized draft", { type: "t3.draftPrompt", text: "x".repeat(4_001) }],
+    ["a draft that is not text", { type: "t3.draftPrompt", text: 5 }],
   ])("ignores %s", (_name, message) => {
     expect(parseModMessage(message)).toBeNull();
   });
@@ -48,5 +52,18 @@ describe("parseOpenableUrl", () => {
     ]) {
       expect(parseOpenableUrl(url)).toBeNull();
     }
+  });
+});
+
+describe("appendDraftPrompt", () => {
+  it("starts an empty composer with the draft", () => {
+    expect(appendDraftPrompt("", "Record PR 2884.")).toBe("Record PR 2884.");
+    expect(appendDraftPrompt("  \n", "Record PR 2884.")).toBe("Record PR 2884.");
+  });
+
+  it("puts the draft below what the person already typed", () => {
+    expect(appendDraftPrompt("Fix the pipeline.\n", "Record PR 2884.")).toBe(
+      "Fix the pipeline.\n\nRecord PR 2884.",
+    );
   });
 });
