@@ -69,6 +69,7 @@ export function ModSlot(props: ModSlotProps) {
     props.slot === "thread-details-side" ? (
       <ThreadDetailsSection
         key={mod.id}
+        data-thread-details-mod
         headingId={`thread-details-mod-${mod.id}-heading`}
         title={mod.name}
       >

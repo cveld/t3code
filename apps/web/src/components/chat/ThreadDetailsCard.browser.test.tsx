@@ -45,6 +45,7 @@ function Card({
   rows = 1,
   automationRows = 0,
   serverOverflowRows = 0,
+  modRows = 0,
 }: {
   threadRef: ScopedThreadRef;
   inline: boolean;
@@ -55,6 +56,7 @@ function Card({
   automationRows?: number;
   /** Rows of 100px that expanded server lists add, which density ignores. */
   serverOverflowRows?: number;
+  modRows?: number;
 }) {
   return (
     // The web root renders in StrictMode, which re-runs ref callbacks on every mount.
@@ -86,7 +88,10 @@ function Card({
               {density === "full" && automationRows > 0 ? (
                 <section data-thread-automations-panel style={{ height: automationRows * 100 }} />
               ) : null}
-              {density === "full" && serverOverflowRows > 0 ? (
+              {density === "full" && modRows > 0 ? (
+              <section data-thread-details-mod style={{ height: modRows * 100 }} />
+            ) : null}
+            {density === "full" && serverOverflowRows > 0 ? (
                 <div
                   data-thread-details-server-overflow
                   style={{ height: serverOverflowRows * 100 }}
@@ -192,6 +197,17 @@ it("stays full while expanded server rows overflow", async () => {
   await using _screen = await render(
     <Card threadRef={threadB} inline fixture={fixture} rows={2} serverOverflowRows={4} />,
   );
+  await expect
+    .element(page.getByRole("region", { name: "Thread details" }))
+    .toHaveAttribute("data-density", "full");
+});
+
+it("keeps full density when a UI mod section grows tall", async () => {
+  using fixture = setup();
+  await using _screen = await render(
+    <Card threadRef={threadB} inline fixture={fixture} rows={2} modRows={6} />,
+  );
+  await expect.element(page.getByText("Details for thread-b")).toBeVisible();
   await expect
     .element(page.getByRole("region", { name: "Thread details" }))
     .toHaveAttribute("data-density", "full");
