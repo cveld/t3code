@@ -13,6 +13,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "re
 import { canOpenLinksInApp } from "../browser/browserLinkTarget";
 import { openUrlInPreview } from "../browser/openFileInPreview";
 import { recordVisitForThread } from "../browserHistoryStore";
+import { useComposerDraftStore } from "../composerDraftStore";
 import { ThreadDetailsSection } from "../components/chat/ThreadDetailsSection";
 import { useTheme } from "../hooks/useTheme";
 import { readLocalApi } from "../localApi";
@@ -25,6 +26,7 @@ import { environmentThreadDetails } from "../state/threads";
 import { useAtomCommand } from "../state/use-atom-command";
 import { buildModDocument, MOD_SANDBOX } from "./modDocument";
 import {
+  appendDraftPrompt,
   parseModMessage,
   parseOpenableUrl,
   type HostToModMessage,
@@ -169,6 +171,14 @@ function ModFrame({ mod, ...props }: ModSlotProps & { readonly mod: ModManifest 
       case "t3.openInPane": {
         const url = parseOpenableUrl(message.url);
         if (url !== null) void openInPane(url);
+        return;
+      }
+      case "t3.draftPrompt": {
+        // A draft, not a send: the mod cannot make the agent do anything the person has not read first.
+        if (threadRef === null) return;
+        const store = useComposerDraftStore.getState();
+        const existing = store.getComposerDraft(threadRef)?.prompt ?? "";
+        store.setPrompt(threadRef, appendDraftPrompt(existing, message.text));
         return;
       }
       case "t3.fetch": {
