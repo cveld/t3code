@@ -89,9 +89,9 @@ function Card({
                 <section data-thread-automations-panel style={{ height: automationRows * 100 }} />
               ) : null}
               {density === "full" && modRows > 0 ? (
-              <section data-thread-details-mod style={{ height: modRows * 100 }} />
-            ) : null}
-            {density === "full" && serverOverflowRows > 0 ? (
+                <section data-thread-details-mod style={{ height: modRows * 100 }} />
+              ) : null}
+              {density === "full" && serverOverflowRows > 0 ? (
                 <div
                   data-thread-details-server-overflow
                   style={{ height: serverOverflowRows * 100 }}
