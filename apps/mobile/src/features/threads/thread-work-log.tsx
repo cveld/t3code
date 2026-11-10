@@ -589,7 +589,12 @@ function ThreadReasoningGroup(props: {
         }}
       >
         {props.activities.map((row) => (
-          <View key={row.id}>{props.renderReasoning(row.workEntry.detail ?? "", row.projectedItem.item.type === "reasoning" && row.projectedItem.item.streaming)}</View>
+          <View key={row.id}>
+            {props.renderReasoning(
+              row.workEntry.detail ?? "",
+              row.projectedItem.item.type === "reasoning" && row.projectedItem.item.streaming,
+            )}
+          </View>
         ))}
       </Animated.ScrollView>
       <Animated.View

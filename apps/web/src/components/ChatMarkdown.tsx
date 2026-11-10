@@ -1880,16 +1880,19 @@ function ChatMarkdown({
   const bindMarkdownRef = (node: HTMLElement | null) => {
     markdownRef.current = node;
   };
-  const sharedRemarkPlugins =
-    (props.isStreaming ? CHAT_MARKDOWN_STREAMING_REMARK_PLUGIN_SETS : CHAT_MARKDOWN_REMARK_PLUGIN_SETS)[
-      componentState.mathEnabled
-        ? lineBreaks
-          ? "mathBreaks"
-          : "math"
-        : lineBreaks
-          ? "breaks"
-          : "plain"
-    ];
+  const sharedRemarkPlugins = (
+    props.isStreaming
+      ? CHAT_MARKDOWN_STREAMING_REMARK_PLUGIN_SETS
+      : CHAT_MARKDOWN_REMARK_PLUGIN_SETS
+  )[
+    componentState.mathEnabled
+      ? lineBreaks
+        ? "mathBreaks"
+        : "math"
+      : lineBreaks
+        ? "breaks"
+        : "plain"
+  ];
   // The incremental parser keeps per-instance state, so its output is not shared.
   const uncachedPlugins = incrementalParsing;
   const remarkPlugins = incrementalParsing
