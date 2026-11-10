@@ -6,7 +6,7 @@ import type {
 } from "@t3tools/contracts";
 import { collectProviderUsageLimits, limitsNotice } from "@t3tools/shared/usageLimits";
 
-import type { ContextWindowSnapshot } from "../lib/contextWindow";
+import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
 import type { ModUsageMessage, ModUsageModel } from "./modMessages.ts";
 
 /** What the thread view already holds; `buildModUsage` turns it into the message a mod receives. */
