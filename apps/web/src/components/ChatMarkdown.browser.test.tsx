@@ -618,8 +618,9 @@ describe("ChatMarkdown source citations", () => {
     expect(chips.map((chip) => chip.textContent)).toEqual(["1", "2, 1", "2"]);
   });
 
-  it("copies full references from number-only selections while clipping prose and unrelated card titles", async () => {
+  it("copies full references from number-only selections while clipping prose with math enabled", async () => {
     setup();
+    settingsOverrides.mathRenderingEnabled = true;
     await using screen = await renderText(
       `Outside before ${marker("turn0view0")} middle ${marker("turn0view0", "opaque-id", "L8-L13")} after outside.`,
     );
@@ -1082,4 +1083,3 @@ describe("ChatMarkdown host media", () => {
       }
     }
   });
-

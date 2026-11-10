@@ -1861,6 +1861,7 @@ function ChatMarkdown({
     useChatMarkdownState({ text, inline, ...props });
   const hasInsights = renderInsights && text.includes("★ Insight");
   // Streaming re-renders only the last block; offsets for task edits need the whole text.
+  // Citation numbers belong to the whole message, not to each independently parsed streaming block.
   const streamingBlocks =
     props.isStreaming === true &&
     !inline &&
