@@ -153,8 +153,8 @@ function recoverIndentedCode(
 
   first.value = first.value.slice(INLINE_PARSE_PREFIX.length);
   if (!first.value) children.shift();
-  // Upstream #33820: sent messages keep the numbers written on list items. The recovered blocks
-  // still address `recoveredSource` here; they are remapped to the input just below.
+  // Sent messages keep the numbers written on list items. The recovered blocks still address
+  // `recoveredSource` here; they are remapped to the input just below.
   if (keepsOrderedListNumbers(parser)) {
     for (const block of blocks) keepOrderedListNumbers(block, recoveredSource);
   }
