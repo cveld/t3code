@@ -87,6 +87,9 @@ export class DesktopEnvironment extends Context.Service<
 >()("@t3tools/desktop/app/DesktopEnvironment") {}
 
 const APP_BASE_NAME = "T3 Code";
+// Local fork marker: shown in the window title and menus so this build is not mistaken for the upstream app.
+// The stage label stays untouched because it feeds the native User-Agent product name.
+const FORK_LABEL = "cveld fork";
 
 function resolveDesktopAppStageLabel(input: {
   readonly isDevelopment: boolean;
@@ -107,7 +110,7 @@ export function resolveDesktopAppBranding(input: {
   return {
     baseName: APP_BASE_NAME,
     stageLabel,
-    displayName: `${APP_BASE_NAME} (${stageLabel})`,
+    displayName: `${APP_BASE_NAME} (${stageLabel}, ${FORK_LABEL})`,
   };
 }
 
