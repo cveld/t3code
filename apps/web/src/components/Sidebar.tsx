@@ -3584,7 +3584,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             folderRow ??
                             (section === "working" || section === "snoozed" || section === "settled"
                               ? `shelf:${section}`
-                              : undefined)
+                              : section === "active" && idleShelfEnabled
+                                ? "shelf:idle"
+                                : undefined)
                           }
                           variantAction={
                             section === "snoozed"
