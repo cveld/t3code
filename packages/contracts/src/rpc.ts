@@ -358,6 +358,15 @@ import {
 } from "./providerUsageLimits.ts";
 import { UsagePricing, UsageReadError, UsageSummary, UsageSummaryInput } from "./usage.ts";
 import {
+  ModsError,
+  ModsFetchInput,
+  ModsFetchResult,
+  ModsListInput,
+  ModsListResult,
+  ModsReadInput,
+  ModsReadResult,
+} from "./mods.ts";
+import {
   StorageCleanupReport,
   DatabaseReclaimError,
   DatabaseStorageStatus,
@@ -432,6 +441,9 @@ export const WS_METHODS = {
   filesystemGetMetadata: "filesystem.getMetadata",
   agentSessionsScan: "agentSessions.scan",
   agentSessionsImport: "agentSessions.import",
+  modsList: "mods.list",
+  modsRead: "mods.read",
+  modsFetch: "mods.fetch",
   assetsCreateUrl: "assets.createUrl",
   assetsPersistChatAttachments: "assets.persistChatAttachments",
   attachmentsCreateUploadUrl: "attachments.createUploadUrl",
@@ -1466,6 +1478,24 @@ const WsAgentSessionsImportRpc = Rpc.make(WS_METHODS.agentSessionsImport, {
   ]),
 });
 
+const WsModsListRpc = Rpc.make(WS_METHODS.modsList, {
+  payload: ModsListInput,
+  success: ModsListResult,
+  error: Schema.Union([ModsError, EnvironmentAuthorizationError]),
+});
+
+const WsModsReadRpc = Rpc.make(WS_METHODS.modsRead, {
+  payload: ModsReadInput,
+  success: ModsReadResult,
+  error: Schema.Union([ModsError, EnvironmentAuthorizationError]),
+});
+
+const WsModsFetchRpc = Rpc.make(WS_METHODS.modsFetch, {
+  payload: ModsFetchInput,
+  success: ModsFetchResult,
+  error: Schema.Union([ModsError, EnvironmentAuthorizationError]),
+});
+
 const WsAssetsCreateUrlRpc = Rpc.make(WS_METHODS.assetsCreateUrl, {
   payload: AssetCreateUrlInput,
   success: AssetCreateUrlResult,
@@ -2247,6 +2277,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsFilesystemGetMetadataRpc,
   WsAgentSessionsScanRpc,
   WsAgentSessionsImportRpc,
+  WsModsListRpc,
+  WsModsReadRpc,
+  WsModsFetchRpc,
   WsAssetsCreateUrlRpc,
   WsAssetsPersistChatAttachmentsRpc,
   WsAttachmentsCreateUploadUrlRpc,
