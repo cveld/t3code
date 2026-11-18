@@ -1902,6 +1902,7 @@ function renderFeedEntry(
         <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
           <AssistantMarkdownContent
             markdown={entry.text}
+            isStreaming={false}
             environmentId={props.environmentId}
             markdownStyles={markdownStyles.assistant}
             linkHandlers={props.markdownLinkHandlers}

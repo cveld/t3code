@@ -577,7 +577,7 @@ export function chatMarkdownClipboardPayload(
     keepStartListNumbers(range, container);
     // A range inside a citation's number label omits its copy metadata wrapper.
     if (copySource) {
-      const wrapper = copySource.cloneNode(false);
+      const wrapper = copySource.cloneNode(false) as Element;
       wrapper.append(...container.childNodes);
       container.appendChild(wrapper);
     }
