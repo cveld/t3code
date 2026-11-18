@@ -126,7 +126,7 @@ describe("resolveAssistantMessageCopyState", () => {
       resolveAssistantMessageCopyState({ text, showCopyButton: true, streaming: false }),
     ).toEqual({
       text: [
-        `Created [${literal}.txt](<outputs/${literal}.txt>).`,
+        `Created [${literal}.txt](<./outputs/${literal}.txt>).`,
         "",
         "Before [Source 1: turn0view0\\].",
         "",

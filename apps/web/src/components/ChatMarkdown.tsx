@@ -1860,12 +1860,13 @@ function ChatMarkdown({
   const { componentState, handleCopy, markdownRef, localMediaPreview, closeLocalMediaPreview } =
     useChatMarkdownState({ text, inline, ...props });
   const hasInsights = renderInsights && text.includes("★ Insight");
+  const hasCitationMarker = text.includes("");
   // Streaming re-renders only the last block; offsets for task edits need the whole text.
   // Citation numbers belong to the whole message, not to each independently parsed streaming block.
   const streamingBlocks =
     props.isStreaming === true &&
     !inline &&
-    !text.includes("\uE200") &&
+    !hasCitationMarker &&
     extraRemarkPlugins.length === 0 &&
     !props.onTaskListChange
       ? splitMarkdownBlocks(text)
@@ -1880,8 +1881,9 @@ function ChatMarkdown({
   const bindMarkdownRef = (node: HTMLElement | null) => {
     markdownRef.current = node;
   };
+  // Only messages with citation markers parse differently while streaming; others keep one shared parse.
   const sharedRemarkPlugins = (
-    props.isStreaming
+    props.isStreaming && hasCitationMarker
       ? CHAT_MARKDOWN_STREAMING_REMARK_PLUGIN_SETS
       : CHAT_MARKDOWN_REMARK_PLUGIN_SETS
   )[
