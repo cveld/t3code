@@ -62,8 +62,17 @@ const externalProtocolPromptUrl = (rawUrl: string | undefined): string | null =>
   }
 };
 
-// Teams sends Electron User-Agents to an error page before sign-in. Electron allows one listener per session.
-const TEAMS_URL_PATTERNS = ["https://teams.cloud.microsoft/*", "https://teams.microsoft.com/*"];
+// Teams rejects Electron User-Agents and Entra hides passkeys; Electron allows one listener per session.
+const MICROSOFT_USER_AGENT_URL_PATTERNS = [
+  "https://teams.cloud.microsoft/*",
+  "https://teams.microsoft.com/*",
+  "https://login.microsoftonline.com/*",
+  "https://login.microsoft.com/*",
+  "https://login.live.com/*",
+];
+
+export const stripElectronUserAgentToken = (userAgent: string): string =>
+  userAgent.replace(/ Electron\/\S+/, "");
 
 const MAX_PROMPT_URL_LENGTH = 300;
 
@@ -642,7 +651,7 @@ export const make = Effect.gen(function* BrowserSessionMake() {
               : ALLOWED_PREVIEW_PERMISSIONS.has(permission),
           );
           browserSession.webRequest.onBeforeSendHeaders(
-            { urls: TEAMS_URL_PATTERNS },
+            { urls: MICROSOFT_USER_AGENT_URL_PATTERNS },
             ({ requestHeaders }, callback) => {
               const userAgent = Object.entries(requestHeaders).find(
                 ([name]) => name.toLowerCase() === "user-agent",
@@ -653,7 +662,7 @@ export const make = Effect.gen(function* BrowserSessionMake() {
               }
               const [name, value] = userAgent;
               callback({
-                requestHeaders: { ...requestHeaders, [name]: value.replace(/ Electron\/\S+/, "") },
+                requestHeaders: { ...requestHeaders, [name]: stripElectronUserAgentToken(value) },
               });
             },
           );
