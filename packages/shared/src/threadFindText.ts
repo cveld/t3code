@@ -8,6 +8,7 @@ import {
   renderCodexInlineDirectivesAsMarkdown,
 } from "./codexMarkdownDirectives.ts";
 import { codexArtifactTemplatePresentationLabel } from "./codexArtifactTemplates.ts";
+import { codexCitationFromHastProperties } from "./codexCitations.ts";
 import {
   buildFileLinkParentSuffixByPath,
   splitFilePathPosition,
@@ -34,8 +35,8 @@ import remarkRehype from "remark-rehype";
 import {
   shouldPreserveAssistantLineBreaks,
   remarkAssistantInsights,
+  chatMarkdownRemarkPlugins,
   CHAT_MARKDOWN_REHYPE_PLUGINS,
-  CHAT_MARKDOWN_REMARK_PLUGINS,
   CHAT_MARKDOWN_REMARK_PLUGINS_WITH_BREAKS,
   CHAT_USER_MARKDOWN_REMARK_PLUGINS,
   decodeMarkdownLinkEscapes,
@@ -81,18 +82,25 @@ export const THREAD_FIND_BLOCK_TAGS = new Set([
   "ul",
 ]);
 
-function assistantTextProcessor(lineBreaks = false, renderInsights = false) {
+function createAssistantProcessor(isStreaming = false, lineBreaks = false, renderInsights = false) {
   return unified()
     .use(remarkParse)
     .use(renderInsights ? [remarkAssistantInsights] : [])
-    .use(lineBreaks ? CHAT_MARKDOWN_REMARK_PLUGINS_WITH_BREAKS : CHAT_MARKDOWN_REMARK_PLUGINS)
+    .use(chatMarkdownRemarkPlugins({ isStreaming, lineBreaks }))
     .use(remarkRehype, { allowDangerousHtml: true })
     .use(CHAT_MARKDOWN_REHYPE_PLUGINS);
 }
-const assistantProcessor = assistantTextProcessor();
-const assistantBreaksProcessor = assistantTextProcessor(true);
-const insightProcessor = assistantTextProcessor(false, true);
-const insightBreaksProcessor = assistantTextProcessor(true, true);
+
+const assistantProcessors = new Map<string, ReturnType<typeof createAssistantProcessor>>();
+function assistantProcessorFor(isStreaming: boolean, lineBreaks: boolean, renderInsights: boolean) {
+  const key = `${isStreaming}:${lineBreaks}:${renderInsights}`;
+  let processor = assistantProcessors.get(key);
+  if (!processor) {
+    processor = createAssistantProcessor(isStreaming, lineBreaks, renderInsights);
+    assistantProcessors.set(key, processor);
+  }
+  return processor;
+}
 const userProcessor = unified()
   .use(remarkParse)
   .use(CHAT_MARKDOWN_REMARK_PLUGINS_WITH_BREAKS)
@@ -107,6 +115,7 @@ interface TextTree {
     readonly href?: unknown;
     readonly src?: unknown;
     readonly dataInlineCode?: unknown;
+    readonly dataCodexCitation?: unknown;
   };
   readonly children?: ReadonlyArray<TextTree>;
 }
@@ -117,19 +126,13 @@ function markdownThreadFindText(
   cwd?: string,
   skills: readonly InlineSkill[] = [],
   lineBreaks = false,
+  isStreaming = false,
   renderInsights = false,
 ): string[] {
   const processor = userMessage
     ? userProcessor
-    : lineBreaks
-      ? assistantBreaksProcessor
-      : assistantProcessor;
-  const renderer = renderInsights
-    ? lineBreaks
-      ? insightBreaksProcessor
-      : insightProcessor
-    : processor;
-  const tree = renderer.runSync(renderer.parse(markdown), markdown);
+    : assistantProcessorFor(isStreaming, lineBreaks, renderInsights);
+  const tree = processor.runSync(processor.parse(markdown), { value: markdown });
   const paths = [
     ...extractMarkdownLinkHrefs(renderCodexInlineDirectivesAsMarkdown(markdown)).map(
       decodeMarkdownLinkEscapes,
@@ -147,6 +150,12 @@ function markdownThreadFindText(
     text = "";
   };
   const visit = (node: TextTree, inPre = false, inlineSkills = false) => {
+    const codexCitation =
+      node.tagName === "span" ? codexCitationFromHastProperties(node.properties) : null;
+    if (codexCitation) {
+      text += codexCitation.sources.map((source) => source.number).join(", ");
+      return;
+    }
     const href = node.properties?.href ?? node.properties?.src;
     if (userMessage && typeof href === "string" && parseComposerContextHref(href)) {
       flush();
@@ -247,6 +256,7 @@ export function searchableMessageSegments(
     cwd,
     skills,
     shouldPreserveAssistantLineBreaks(message.text),
+    message.streaming,
     true,
   );
 }

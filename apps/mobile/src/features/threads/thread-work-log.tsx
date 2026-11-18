@@ -1,3 +1,5 @@
+import { renderCodexCitationsAsMarkdown } from "@t3tools/shared/codexCitations";
+import { renderCodexDirectivesForCopy } from "@t3tools/shared/codexMarkdownDirectives";
 import { Button } from "../../components/ui/Button";
 import { ThreadSubagentGroup } from "./thread-subagent-group";
 import { ProposedPlanCard } from "./ProposedPlanCard";
@@ -475,7 +477,7 @@ interface ThreadWorkLogProps {
   /** `groupId` is the group a lone call stands in for; it opens and closes with the row. */
   readonly onToggleRow: (rowId: string, anchorKey: string, groupId?: string) => void;
   readonly renderImage: MarkdownImageRenderer;
-  readonly renderReasoning: (text: string) => ReactNode;
+  readonly renderReasoning: (text: string, isStreaming?: boolean) => ReactNode;
   readonly onPressPreview: (source: FilePreviewSource) => void;
 }
 
@@ -555,7 +557,7 @@ export function ThreadWorkLog(props: ThreadWorkLogProps) {
 function ThreadReasoningGroup(props: {
   readonly activities: ReadonlyArray<ThreadFeedActivity>;
   readonly edgeFadeColor: string;
-  readonly renderReasoning: (text: string) => ReactNode;
+  readonly renderReasoning: (text: string, isStreaming?: boolean) => ReactNode;
 }) {
   const scrollOffset = useSharedValue(0);
   const contentHeight = useSharedValue(0);
@@ -587,7 +589,12 @@ function ThreadReasoningGroup(props: {
         }}
       >
         {props.activities.map((row) => (
-          <View key={row.id}>{props.renderReasoning(row.workEntry.detail ?? "")}</View>
+          <View key={row.id}>
+            {props.renderReasoning(
+              row.workEntry.detail ?? "",
+              row.projectedItem.item.type === "reasoning" && row.projectedItem.item.streaming,
+            )}
+          </View>
         ))}
       </Animated.ScrollView>
       <Animated.View
@@ -1067,7 +1074,18 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
             props.onToggleRow(row.id, props.anchorKey, row.groupStandIn?.groupId);
           }
         }}
-        onLongPress={() => props.onCopyRow(row.id, row.getCopyText())}
+        onLongPress={() =>
+          props.onCopyRow(
+            row.id,
+            reasoning
+              ? renderCodexDirectivesForCopy(
+                  renderCodexCitationsAsMarkdown(row.getCopyText(), {
+                    isStreaming: reasoning.streaming,
+                  }),
+                )
+              : row.getCopyText(),
+          )
+        }
       >
         {row.live && !expanded ? (
           <ShimmeringWorkContent
@@ -1209,7 +1227,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
             contentContainerStyle={{ paddingRight: 8 }}
           >
             {reasoning ? (
-              props.renderReasoning(reasoning.text)
+              props.renderReasoning(reasoning.text, reasoning.streaming)
             ) : call ? (
               [
                 call.command ? (
