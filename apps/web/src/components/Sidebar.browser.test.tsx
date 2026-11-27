@@ -346,6 +346,8 @@ describe("the Idle shelf", () => {
     stack.defer(() => __setClientSettingsForTests(previousSettings));
     __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS });
     window.localStorage.removeItem("t3code:sidebar:idle-expanded");
+    // The shelf remembers a fold in this browser, so a later test must not inherit it.
+    stack.defer(() => window.localStorage.removeItem("t3code:sidebar:idle-expanded"));
     vi.mocked(useProjects).mockReturnValue([project("active")]);
     vi.mocked(useHandleNewThread).mockReturnValue({
       activeDraftThread: null,
@@ -387,6 +389,8 @@ describe("the Idle shelf", () => {
     stack.defer(() => __setClientSettingsForTests(previousSettings));
     __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS });
     window.localStorage.removeItem("t3code:sidebar:idle-expanded");
+    // The shelf remembers a fold in this browser, so a later test must not inherit it.
+    stack.defer(() => window.localStorage.removeItem("t3code:sidebar:idle-expanded"));
     vi.mocked(useProjects).mockReturnValue([project("active")]);
     vi.mocked(useHandleNewThread).mockReturnValue({
       activeDraftThread: null,
@@ -434,6 +438,8 @@ describe("the Idle shelf", () => {
       sidebarWorkingShelfEnabled: false,
     });
     window.localStorage.removeItem("t3code:sidebar:idle-expanded");
+    // The shelf remembers a fold in this browser, so a later test must not inherit it.
+    stack.defer(() => window.localStorage.removeItem("t3code:sidebar:idle-expanded"));
     vi.mocked(useProjects).mockReturnValue([project("active")]);
     vi.mocked(useHandleNewThread).mockReturnValue({
       activeDraftThread: null,
