@@ -208,6 +208,7 @@ describe("buildModUsage", () => {
       instanceId,
       driver: "claudeAgent",
       enabled: true,
+      auth: { status: "authenticated" },
       usageLimits: {
         checkedAt: "2026-11-04T07:59:00.000Z",
         windows: [
