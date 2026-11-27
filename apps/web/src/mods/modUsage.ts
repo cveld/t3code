@@ -4,7 +4,8 @@ import type {
   ServerProvider,
   UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
-import { collectProviderUsageLimits, limitsNotice } from "@t3tools/shared/usageLimits";
+import { collectProviderUsageLimits } from "@t3tools/shared/usageLimits";
+import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
 import type { ModUsageMessage, ModUsageModel } from "./modMessages.ts";
