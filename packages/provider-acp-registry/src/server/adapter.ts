@@ -257,7 +257,13 @@ export const makeAcpRegistryAdapterV2 = Effect.fn("makeAcpRegistryAdapterV2")(fu
   const watchKimiPromptOutcome = isKimi
     ? yield* makeKimiPromptOutcomeWatch(options.environment.KIMI_CODE_HOME)
     : undefined;
-  const copilotRouting = isCopilot ? makeCopilotSubagentRouting() : undefined;
+  const copilotRouting = isCopilot
+    ? makeCopilotSubagentRouting(
+        runtimeCoordinator === undefined
+          ? undefined
+          : (report) => runtimeCoordinator.publishUsageLimits(options.instanceId, report),
+      )
+    : undefined;
   // Copilot CLI 1.0.105 rejects stdio MCP servers from the client, and Command Code cannot
   // start the stdio bridge on Windows (it spawns MCP commands through cmd.exe, which splits
   // the unquoted "T3 Code (Beta).exe" path). Both take T3's MCP endpoint over ACP HTTP.
@@ -337,6 +343,7 @@ export const makeAcpRegistryAdapterV2 = Effect.fn("makeAcpRegistryAdapterV2")(fu
           registerExtensions: copilotRouting.registerExtensions,
           normalizeSessionUpdate: copilotRouting.normalizeSessionUpdate,
           extractSubagentUpdate: extractCopilotSubagentUpdate,
+          augmentTurnTokenUsage: copilotRouting.augmentTurnTokenUsage,
           restartRuntimeAfterPromptError: isCopilotLostSessionError,
           // A finished background agent wakes the root after assistant.idle settled the run.
           enablePostSettleContinuation: true,

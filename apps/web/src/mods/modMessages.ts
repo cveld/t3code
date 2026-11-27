@@ -100,6 +100,9 @@ export interface ModUsageWindow {
   readonly kind: "session" | "weekly" | "monthly" | "other";
   readonly label: string;
   readonly usedPercent: number;
+  readonly used: number | null;
+  readonly limit: number | null;
+  readonly unit: string | null;
   readonly resetsAt: string | null;
   readonly windowDurationMins: number | null;
 }
@@ -117,6 +120,7 @@ export interface ModUsageMessage {
   readonly other: { readonly inputTokens: number; readonly outputTokens: number };
   /** Turns whose usage is missing or partial, so the totals are a lower bound. */
   readonly incompleteTurns: number;
+  readonly aiCredits: number;
   /** The thread's model, for turns that named none. */
   readonly fallbackModel: string | null;
   readonly limits: {

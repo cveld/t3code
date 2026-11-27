@@ -70,6 +70,11 @@ export function applyUsageLimitsUpdate(input: {
       ...(window.windowDurationMins === undefined && existing?.windowDurationMins !== undefined
         ? { windowDurationMins: existing.windowDurationMins }
         : {}),
+      ...(window.used === undefined && existing?.used !== undefined ? { used: existing.used } : {}),
+      ...(window.limit === undefined && existing?.limit !== undefined
+        ? { limit: existing.limit }
+        : {}),
+      ...(window.unit === undefined && existing?.unit !== undefined ? { unit: existing.unit } : {}),
     };
     if (existing === undefined || !usageWindowEquals(existing, next)) {
       merged.set(window.id, next);
@@ -106,7 +111,10 @@ function usageWindowEquals(a: ServerProviderUsageWindow, b: ServerProviderUsageW
         a.providerIds.length === b.providerIds.length &&
         a.providerIds.every((id, index) => id === b.providerIds?.[index]))) &&
     a.resetsAt === b.resetsAt &&
-    a.windowDurationMins === b.windowDurationMins
+    a.windowDurationMins === b.windowDurationMins &&
+    a.used === b.used &&
+    a.limit === b.limit &&
+    a.unit === b.unit
   );
 }
 
