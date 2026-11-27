@@ -39,6 +39,7 @@ describe("buildModUsage", () => {
             cacheCreationTokens: 300,
             outputTokens: 50,
             reasoningTokens: 20,
+            aiCredits: 2.5,
             models: ["claude-opus-5-5"],
           }),
         ),
@@ -49,6 +50,7 @@ describe("buildModUsage", () => {
             cachedInputTokens: 500,
             cacheCreationTokens: 0,
             outputTokens: 10,
+            aiCredits: 0.25,
             models: ["claude-opus-5-5"],
           }),
         ),
@@ -79,6 +81,7 @@ describe("buildModUsage", () => {
       },
     ]);
     expect(message.incompleteTurns).toBe(0);
+    expect(message.aiCredits).toBe(2.75);
     expect(message.fallbackModel).toBe("claude-opus-5-5");
   });
 
@@ -100,6 +103,23 @@ describe("buildModUsage", () => {
       turns: 2,
       uncachedInputTokens: 20,
     });
+  });
+
+  it("keeps AI credits when token usage is unavailable", () => {
+    const message = buildModUsage(
+      source([
+        turn("completed", {
+          usageScope: "main_agent",
+          usageStatus: "unavailable",
+          hasSubagents: false,
+          aiCredits: 16.16335,
+        }),
+      ]),
+      NOW,
+    );
+
+    expect(message.aiCredits).toBe(16.16335);
+    expect(message.models).toEqual([]);
   });
 
   it("adds subagent and compaction work apart from the models", () => {
@@ -237,6 +257,9 @@ describe("buildModUsage", () => {
           kind: "session",
           label: "5-hour",
           usedPercent: 38,
+          used: null,
+          limit: null,
+          unit: null,
           resetsAt: "2026-11-04T10:00:00.000Z",
           windowDurationMins: 300,
         },
@@ -245,6 +268,9 @@ describe("buildModUsage", () => {
           kind: "weekly",
           label: "7-day",
           usedPercent: 19,
+          used: null,
+          limit: null,
+          unit: null,
           resetsAt: null,
           windowDurationMins: null,
         },

@@ -16,6 +16,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import type { AcpRegistryAvailableCommands, AcpRegistryLiveConfiguration } from "./probe.ts";
+import type { ProviderUsageLimitsReport } from "@t3tools/provider-core/server/snapshot";
 
 interface AvailableCommandsUpdate {
   readonly instanceId: ProviderInstanceId;
@@ -46,6 +47,11 @@ export interface AcpRegistryLiveConfigurationSnapshot {
 interface UrlAuthActionUpdate {
   readonly instanceId: ProviderInstanceId;
   readonly action: AcpRegistryUrlAuthAction | null;
+}
+
+interface UsageLimitsUpdate {
+  readonly instanceId: ProviderInstanceId;
+  readonly report: ProviderUsageLimitsReport;
 }
 
 const URL_AUTH_ACTION_TTL = Duration.minutes(10);
@@ -105,6 +111,18 @@ export class AcpRegistryRuntimeCoordinator extends Context.Service<
       ) => Effect.Effect<void>,
       options?: { readonly afterRevision?: number },
     ) => Effect.Effect<void>;
+    readonly clearUsageLimits: (instanceId: ProviderInstanceId) => Effect.Effect<void>;
+    readonly publishUsageLimits: (
+      instanceId: ProviderInstanceId,
+      report: ProviderUsageLimitsReport,
+    ) => Effect.Effect<void>;
+    readonly getUsageLimits: (
+      instanceId: ProviderInstanceId,
+    ) => Effect.Effect<Option.Option<ProviderUsageLimitsReport>>;
+    readonly watchUsageLimits: (
+      instanceId: ProviderInstanceId,
+      onUpdate: (report: ProviderUsageLimitsReport) => Effect.Effect<void>,
+    ) => Effect.Effect<void>;
     readonly requestUrlAuthentication: (
       instanceId: ProviderInstanceId,
       action: AcpRegistryUrlAuthAction,
@@ -134,6 +152,10 @@ const make = Effect.gen(function* () {
     nextRevision: 0,
     entries: new Map(),
   });
+  const usageLimitsUpdates = yield* PubSub.unbounded<UsageLimitsUpdate>();
+  const usageLimitsByInstance = yield* Ref.make(
+    new Map<ProviderInstanceId, ProviderUsageLimitsReport>(),
+  );
   const urlAuthActionUpdates = yield* PubSub.unbounded<UrlAuthActionUpdate>();
   const pendingUrlAuthActions = yield* Ref.make(
     new Map<ProviderInstanceId, PendingUrlAuthAction>(),
@@ -311,6 +333,46 @@ const make = Effect.gen(function* () {
         }),
       );
 
+  const clearUsageLimits: AcpRegistryRuntimeCoordinator["Service"]["clearUsageLimits"] = (
+    instanceId,
+  ) =>
+    Ref.update(usageLimitsByInstance, (current) => {
+      const next = new Map(current);
+      next.delete(instanceId);
+      return next;
+    });
+
+  const publishUsageLimits: AcpRegistryRuntimeCoordinator["Service"]["publishUsageLimits"] = (
+    instanceId,
+    report,
+  ) =>
+    Ref.update(usageLimitsByInstance, (current) => new Map(current).set(instanceId, report)).pipe(
+      Effect.andThen(PubSub.publish(usageLimitsUpdates, { instanceId, report })),
+      Effect.asVoid,
+    );
+
+  const getUsageLimits: AcpRegistryRuntimeCoordinator["Service"]["getUsageLimits"] = Effect.fn(
+    "AcpRegistryRuntimeCoordinator.getUsageLimits",
+  )(function* (instanceId) {
+    return Option.fromNullishOr((yield* Ref.get(usageLimitsByInstance)).get(instanceId));
+  });
+
+  const watchUsageLimits: AcpRegistryRuntimeCoordinator["Service"]["watchUsageLimits"] = (
+    instanceId,
+    onUpdate,
+  ) =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const subscription = yield* PubSub.subscribe(usageLimitsUpdates);
+        const current = (yield* Ref.get(usageLimitsByInstance)).get(instanceId);
+        if (current !== undefined) yield* onUpdate(current);
+        yield* Stream.fromSubscription(subscription).pipe(
+          Stream.filter((update) => update.instanceId === instanceId),
+          Stream.runForEach((update) => onUpdate(update.report)),
+        );
+      }),
+    );
+
   const publishUrlAuthAction = (
     instanceId: ProviderInstanceId,
     action: AcpRegistryUrlAuthAction | null,
@@ -413,6 +475,10 @@ const make = Effect.gen(function* () {
     getLiveConfiguration,
     getLiveConfigurationWithRevision,
     watchLiveConfiguration,
+    clearUsageLimits,
+    publishUsageLimits,
+    getUsageLimits,
+    watchUsageLimits,
     requestUrlAuthentication,
     acceptUrlAuthentication,
     getUrlAuthAction,

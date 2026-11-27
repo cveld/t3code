@@ -44,6 +44,7 @@ function tallyTurns(turns: ModUsageSource["providerTurns"]) {
   const byModel = new Map<string, Tally>();
   const other = { inputTokens: 0, outputTokens: 0 };
   let incompleteTurns = 0;
+  let aiCredits = 0;
 
   for (const turn of turns) {
     const usage = turn.turnTokenUsage;
@@ -54,6 +55,7 @@ function tallyTurns(turns: ModUsageSource["providerTurns"]) {
     // A local command reports counters that describe its result, not model work.
     if (usage.localCommand === true) continue;
     if (usage.usageStatus !== "complete") incompleteTurns += 1;
+    aiCredits += usage.aiCredits ?? 0;
     if (usage.usageStatus === "unavailable") continue;
 
     const cacheRead = usage.cachedInputTokens ?? 0;
@@ -78,7 +80,7 @@ function tallyTurns(turns: ModUsageSource["providerTurns"]) {
   }
 
   const models: ModUsageModel[] = [...byModel].map(([model, tally]) => ({ model, ...tally }));
-  return { models, other, incompleteTurns };
+  return { models, other, incompleteTurns, aiCredits };
 }
 
 function limitsOf(source: ModUsageSource, now: number): ModUsageMessage["limits"] {
@@ -96,6 +98,9 @@ function limitsOf(source: ModUsageSource, now: number): ModUsageMessage["limits"
       kind: window.kind,
       label: window.label,
       usedPercent: window.usedPercent,
+      used: window.used ?? null,
+      limit: window.limit ?? null,
+      unit: window.unit ?? null,
       resetsAt: window.resetsAt ?? null,
       windowDurationMins: window.windowDurationMins ?? null,
     })),
@@ -104,7 +109,7 @@ function limitsOf(source: ModUsageSource, now: number): ModUsageMessage["limits"
 }
 
 export function buildModUsage(source: ModUsageSource, now: number): ModUsageMessage {
-  const { models, other, incompleteTurns } = tallyTurns(source.providerTurns);
+  const { models, other, incompleteTurns, aiCredits } = tallyTurns(source.providerTurns);
   const context = source.contextWindow;
   return {
     type: "t3.usage",
@@ -119,6 +124,7 @@ export function buildModUsage(source: ModUsageSource, now: number): ModUsageMess
     models,
     other,
     incompleteTurns,
+    aiCredits,
     fallbackModel: source.fallbackModel,
     limits: limitsOf(source, now),
   };
