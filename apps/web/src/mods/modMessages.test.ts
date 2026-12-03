@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { appendDraftPrompt, parseModMessage, parseOpenableUrl } from "./modMessages.ts";
+import {
+  appendDraftPrompt,
+  parseModMessage,
+  parseOpenableUrl,
+  resolveModProfileId,
+} from "./modMessages.ts";
 
 describe("parseModMessage", () => {
   it.each([
@@ -9,6 +14,7 @@ describe("parseModMessage", () => {
     [{ type: "t3.fetch", requestId: "1", url: "https://ledger.example.com/x" }],
     [{ type: "t3.open", url: "https://example.com" }],
     [{ type: "t3.openInPane", url: "https://example.com" }],
+    [{ type: "t3.openInPane", url: "https://example.com", profile: "IGH" }],
     [{ type: "t3.draftPrompt", text: "Record PR 2884 in the ledger." }],
   ])("accepts %j", (message) => {
     expect(parseModMessage(message)).toEqual(message);
@@ -28,6 +34,14 @@ describe("parseModMessage", () => {
       { type: "t3.openInPane", url: `https://example.com/${"x".repeat(3_000)}` },
     ],
     ["a pane open without a url", { type: "t3.openInPane" }],
+    [
+      "a pane profile that is not text",
+      { type: "t3.openInPane", url: "https://example.com", profile: 5 },
+    ],
+    [
+      "an oversized pane profile",
+      { type: "t3.openInPane", url: "https://example.com", profile: "x".repeat(65) },
+    ],
     ["an empty draft", { type: "t3.draftPrompt", text: "" }],
     ["an oversized draft", { type: "t3.draftPrompt", text: "x".repeat(4_001) }],
     ["a draft that is not text", { type: "t3.draftPrompt", text: 5 }],
@@ -65,5 +79,29 @@ describe("appendDraftPrompt", () => {
     expect(appendDraftPrompt("Fix the pipeline.\n", "Record PR 2884.")).toBe(
       "Fix the pipeline.\n\nRecord PR 2884.",
     );
+  });
+});
+
+describe("resolveModProfileId", () => {
+  const profiles = [
+    { id: "default", name: "Default", kind: "persistent" },
+    { id: "incognito", name: "Incognito", kind: "incognito" },
+    { id: "profile-1", name: "IGH", kind: "persistent" },
+    { id: "profile-2", name: "Novulo", kind: "persistent" },
+  ];
+
+  it("finds a persistent profile by id or by name in any case", () => {
+    expect(resolveModProfileId(profiles, "profile-2")).toBe("profile-2");
+    expect(resolveModProfileId(profiles, "igh")).toBe("profile-1");
+    expect(resolveModProfileId(profiles, "  Novulo ")).toBe("profile-2");
+    expect(resolveModProfileId(profiles, "Default")).toBe("default");
+  });
+
+  it("leaves the choice to the user's default for anything it cannot honour", () => {
+    expect(resolveModProfileId(profiles, undefined)).toBeUndefined();
+    expect(resolveModProfileId(profiles, "")).toBeUndefined();
+    expect(resolveModProfileId(profiles, "Medacc")).toBeUndefined();
+    expect(resolveModProfileId(profiles, "Incognito")).toBeUndefined();
+    expect(resolveModProfileId(profiles, "incognito")).toBeUndefined();
   });
 });
