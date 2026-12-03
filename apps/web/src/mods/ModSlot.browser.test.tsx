@@ -18,6 +18,7 @@ const mock = vi.hoisted(() => ({
   fetchFails: false,
   opened: [] as string[],
   panes: [] as string[],
+  paneProfiles: [] as Array<string | undefined>,
   paneAvailable: true,
   paneFails: false,
 }));
@@ -39,10 +40,19 @@ vi.mock("../state/use-atom-command", () => ({
 }));
 vi.mock("../state/preview", () => ({ previewEnvironment: { open: {} } }));
 vi.mock("../browserHistoryStore", () => ({ recordVisitForThread: () => undefined }));
+vi.mock("../browser/browserDefaults", () => ({
+  resolveBrowserDefaults: async () => ({
+    profiles: [
+      { id: "default", name: "Default", kind: "persistent" },
+      { id: "profile-igh", name: "IGH", kind: "persistent" },
+    ],
+  }),
+}));
 vi.mock("../browser/browserLinkTarget", () => ({ canOpenLinksInApp: () => mock.paneAvailable }));
 vi.mock("../browser/openFileInPreview", () => ({
-  openUrlInPreview: async (input: { url: string }) => {
+  openUrlInPreview: async (input: { url: string; profileId?: string }) => {
     mock.panes.push(input.url);
+    mock.paneProfiles.push(input.profileId);
     return mock.paneFails ? { _tag: "Failure" } : { _tag: "Success" };
   },
 }));
@@ -80,6 +90,7 @@ function setup(html = ECHO_MOD, mods: unknown[] = [manifest]) {
   mock.fetched = [];
   mock.opened = [];
   mock.panes = [];
+  mock.paneProfiles = [];
   mock.paneAvailable = true;
   mock.paneFails = false;
   mock.fetchFails = false;
@@ -231,6 +242,21 @@ it("opens an https link in a tab of the thread's panel and drops every other sch
   await vi.waitFor(() => expect(mock.panes).toHaveLength(1));
   expect(mock.panes).toEqual(["https://example.atlassian.net/browse/NC-14"]);
   expect(mock.opened).toEqual([]);
+});
+
+const PROFILE_MOD = `<body><script>
+  parent.postMessage({ type: "t3.openInPane", url: "https://example.atlassian.net/browse/NC-1", profile: "igh" }, "*");
+  parent.postMessage({ type: "t3.openInPane", url: "https://example.atlassian.net/browse/NC-2", profile: "Unknown" }, "*");
+</script></body>`;
+
+it("opens a pane link in the browser profile the mod names, and in the default one for an unknown name", async () => {
+  setup(PROFILE_MOD);
+  await using _screen = await render(serverSlot, { router: false });
+
+  await vi.waitFor(() => expect(mock.panes).toHaveLength(2));
+  const profileOf = (url: string) => mock.paneProfiles[mock.panes.indexOf(url)];
+  expect(profileOf("https://example.atlassian.net/browse/NC-1")).toBe("profile-igh");
+  expect(profileOf("https://example.atlassian.net/browse/NC-2")).toBeUndefined();
 });
 
 it("opens a pane link in the browser when the thread has no tab to open it in", async () => {

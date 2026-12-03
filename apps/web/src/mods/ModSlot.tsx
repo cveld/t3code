@@ -10,6 +10,7 @@ import {
 } from "@t3tools/contracts";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 
+import { resolveBrowserDefaults } from "../browser/browserDefaults";
 import { canOpenLinksInApp } from "../browser/browserLinkTarget";
 import { openUrlInPreview } from "../browser/openFileInPreview";
 import { recordVisitForThread } from "../browserHistoryStore";
@@ -29,6 +30,7 @@ import {
   appendDraftPrompt,
   parseModMessage,
   parseOpenableUrl,
+  resolveModProfileId,
   type HostToModMessage,
   type ModThreadEntry,
 } from "./modMessages";
@@ -44,7 +46,8 @@ function failureMessage(failure: unknown): string {
   // Mod errors carry fixed text that names no address, so it is safe to hand back to the mod.
   return failure instanceof Error && failure.message.length > 0
     ? failure.message
-    : "The request could not be completed.";
+    : // oxlint-disable-next-line t3code/no-untranslated-copy -- text handed to the sandboxed mod, not shown by the host
+      "The request could not be completed.";
 }
 
 function postToFrame(frame: HTMLIFrameElement | null, message: HostToModMessage) {
@@ -114,9 +117,19 @@ function ModFrame({ mod, ...props }: ModSlotProps & { readonly mod: ModManifest 
       ?.shell.openExternal(url)
       .catch(() => undefined);
   // A tab of the thread's right panel; the normal browser takes over where that is not possible.
-  const openInPane = async (url: string) => {
+  const openInPane = async (url: string, profile?: string) => {
     if (threadRef !== null && canOpenLinksInApp(threadRef)) {
-      const result = await openUrlInPreview({ threadRef, url, openPreview });
+      // A mod may name the browser profile of the tab; anything unknown keeps the user's default.
+      const defaults =
+        profile === undefined ? undefined : await resolveBrowserDefaults().catch(() => undefined);
+      const profileId =
+        defaults === undefined ? undefined : resolveModProfileId(defaults.profiles, profile);
+      const result = await openUrlInPreview({
+        threadRef,
+        url,
+        openPreview,
+        ...(profileId === undefined ? {} : { profileId }),
+      });
       if (result._tag === "Success") {
         recordVisitForThread(threadRef, url);
         return;
@@ -170,7 +183,7 @@ function ModFrame({ mod, ...props }: ModSlotProps & { readonly mod: ModManifest 
       }
       case "t3.openInPane": {
         const url = parseOpenableUrl(message.url);
-        if (url !== null) void openInPane(url);
+        if (url !== null) void openInPane(url, message.profile);
         return;
       }
       case "t3.draftPrompt": {

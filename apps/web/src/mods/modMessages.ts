@@ -18,6 +18,8 @@ const ModOpen = Schema.Struct({
 const ModOpenInPane = Schema.Struct({
   type: Schema.Literal("t3.openInPane"),
   url: Schema.String.check(Schema.isMaxLength(2_048)),
+  /** Name or id of the browser profile for the new tab; the host falls back to the user's default. */
+  profile: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(64))),
 });
 
 /** Text for the composer of the thread the mod sits in. It is a draft: the person reads it and sends it. */
@@ -52,6 +54,24 @@ export function parseOpenableUrl(value: string): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * The persistent browser profile a mod asked for, by id or by name (any case). A profile that does not
+ * exist, or the incognito one, is not honoured: the tab then opens in the user's default profile.
+ */
+export function resolveModProfileId(
+  profiles: ReadonlyArray<{ readonly id: string; readonly name: string; readonly kind: string }>,
+  requested: string | undefined,
+): string | undefined {
+  const wanted = requested?.trim();
+  if (wanted === undefined || wanted === "") return undefined;
+  const persistent = profiles.filter((profile) => profile.kind === "persistent");
+  const lower = wanted.toLowerCase();
+  return (
+    persistent.find((profile) => profile.id === wanted) ??
+    persistent.find((profile) => profile.name.toLowerCase() === lower)
+  )?.id;
 }
 
 /** The composer text after a mod drafts `text`: below what the person already typed, never over it. */
