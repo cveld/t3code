@@ -228,6 +228,10 @@ function ModFrame({ mod, ...props }: ModSlotProps & { readonly mod: ModManifest 
     return () => window.removeEventListener("message", listener);
   }, []);
 
+  const pushThread = useEffectEvent(() => {
+    if (srcDoc !== undefined && readyDocumentRef.current === srcDoc) sendThread();
+  });
+
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pushes the changed thread context into the mod's frame
   useEffect(() => {
     if (srcDoc === undefined || readyDocumentRef.current !== srcDoc) return;
@@ -239,6 +243,9 @@ function ModFrame({ mod, ...props }: ModSlotProps & { readonly mod: ModManifest 
       cwd,
       theme: resolvedTheme,
     });
+    // A mod starts over when the thread changes, and the subscription below only reports later changes,
+    // so without this a thread that is already loaded stays empty until its next message.
+    pushThread();
   }, [props.slot, props.threadId, projectName, cwd, resolvedTheme, srcDoc]);
 
   const pushUsage = useEffectEvent(() => {
@@ -249,9 +256,6 @@ function ModFrame({ mod, ...props }: ModSlotProps & { readonly mod: ModManifest 
     if (usageKey !== null) pushUsage();
   }, [usageKey]);
 
-  const pushThread = useEffectEvent(() => {
-    if (srcDoc !== undefined && readyDocumentRef.current === srcDoc) sendThread();
-  });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- streams the thread's text into the mod's frame from the atom registry, outside React's render
   useEffect(() => {
     if (!props.isServerThread) return;
