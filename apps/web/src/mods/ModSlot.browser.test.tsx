@@ -162,6 +162,28 @@ it("answers t3.ready with the context and the thread", async () => {
   });
 });
 
+it("sends the thread again after the context moves to another thread", async () => {
+  setup();
+  const other = (
+    <ModSlot
+      slot="composer-above"
+      environmentId={"env-1" as never}
+      threadId={"thread-2" as never}
+      projectId={"project-1" as never}
+      isServerThread
+    />
+  );
+  await using screen = await render(serverSlot, { router: false });
+  await vi.waitFor(() => expect(echoed("t3.thread")).toHaveLength(1));
+
+  await screen.rerender(other);
+
+  // The mod resets on a new thread id, so it needs the entries of the new thread right behind the context.
+  await vi.waitFor(() => expect(echoed("t3.thread")).toHaveLength(2));
+  const contexts = echoed("t3.context");
+  expect(contexts.at(-1)).toMatchObject({ type: "t3.context", threadId: "thread-2" });
+});
+
 it("ignores messages that do not come from its own frame", async () => {
   setup();
   await using _screen = await render(slot, { router: false });
