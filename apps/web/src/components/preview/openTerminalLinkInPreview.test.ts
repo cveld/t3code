@@ -26,6 +26,11 @@ vi.mock("~/browser/browserDefaults", () => ({
   resolveBrowserDefaults: browserDefaultsMocks.resolve,
 }));
 
+// The project lookup reads the thread and project stores, which this test does not populate.
+vi.mock("~/browser/threadBrowserProfile", () => ({
+  resolveThreadBrowserProfileId: (defaults: { profileId: string }) => defaults.profileId,
+}));
+
 const linkTargetMocks = vi.hoisted(() => ({
   preference: vi.fn<() => "system" | "app">(),
 }));

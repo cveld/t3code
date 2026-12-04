@@ -50,6 +50,7 @@ const STUB_BROWSER_DEFAULTS = {
   autoShowFloatingPreview: true,
   profiles: BUILT_IN_BROWSER_PROFILES,
   profileId: DEFAULT_BROWSER_PROFILE_ID,
+  projectProfiles: {},
 };
 
 // The desktop bridge only exists inside Electron; the view reads it once at import.

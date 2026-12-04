@@ -22,7 +22,10 @@ export interface BrowserDefaults {
   readonly appearance: PreviewAppearancePreference;
   readonly autoShowFloatingPreview: boolean;
   readonly profiles: ReadonlyArray<BrowserProfile>;
+  /** The global default profile. A project can override it, see `browserProfileIdForProject`. */
   readonly profileId: string;
+  /** Project group key to the profile that project's new tabs open in. */
+  readonly projectProfiles: Readonly<Record<string, string>>;
 }
 
 const toBrowserDefaults = (settings: {
@@ -32,6 +35,7 @@ const toBrowserDefaults = (settings: {
   readonly browserAutoShowFloatingPreview: boolean;
   readonly browserProfiles: ReadonlyArray<BrowserProfile>;
   readonly browserDefaultProfileId: string;
+  readonly browserProjectProfiles?: Readonly<Record<string, string>> | undefined;
 }): BrowserDefaults => {
   const profiles = resolveBrowserProfiles(settings.browserProfiles);
   return {
@@ -45,8 +49,25 @@ const toBrowserDefaults = (settings: {
         (profile) =>
           profile.id === settings.browserDefaultProfileId && profile.kind !== "incognito",
       )?.id ?? DEFAULT_BROWSER_PROFILE_ID,
+    projectProfiles: settings.browserProjectProfiles ?? {},
   };
 };
+
+/**
+ * The profile new tabs of a project open in. A missing, deleted or incognito
+ * choice falls back to the global default, like the global setting itself.
+ */
+export function browserProfileIdForProject(
+  defaults: Pick<BrowserDefaults, "profiles" | "profileId" | "projectProfiles">,
+  projectKey: string | null | undefined,
+): string {
+  const chosen = projectKey ? defaults.projectProfiles[projectKey] : undefined;
+  if (chosen === undefined) return defaults.profileId;
+  return (
+    defaults.profiles.find((profile) => profile.id === chosen && profile.kind !== "incognito")
+      ?.id ?? defaults.profileId
+  );
+}
 
 export function getBrowserDefaults(): BrowserDefaults {
   return toBrowserDefaults(getClientSettings());

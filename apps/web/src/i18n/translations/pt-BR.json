@@ -13018,5 +13018,10 @@
       "v": "v"
     },
     " mais em Itens vinculados"
-  ]
+  ],
+  "d957541ca73a580d": "Could not save browser profile",
+  "36dce47e50a1afac": "Browser profile for this project",
+  "3f9fe1eaa874ad8a": "Default ({profile})",
+  "7c3ed9eeafb4dba9": "Browser profile",
+  "c012d7d3d04713b5": "New browser tabs of this project open in this profile. Other projects keep using the global default."
 }

@@ -19,6 +19,7 @@ import { InfoIcon, Trash2Icon } from "lucide-react";
 import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
 import { T, useGT, useMessages } from "gt-react";
 
+import { useBrowserDefaults } from "../../browser/browserDefaults";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { releaseProjectDraftUploads } from "../../lib/composerDraftUploads";
 import { persistClientSettingsUpdate, useClientSettings } from "../../hooks/useSettings";
@@ -146,6 +147,65 @@ function CheckoutGroupingSelect({ member }: { member: SidebarProjectGroupMember 
         <SelectItem hideIndicator value="separate">
           {m(PROJECT_GROUPING_MODE_LABELS.separate)}
         </SelectItem>
+      </SelectPopup>
+    </Select>
+  );
+}
+
+const USE_GLOBAL_BROWSER_PROFILE = "inherit";
+
+// Like the grouping rule, a client setting: it needs no write access to the project.
+function ProjectBrowserProfileSelect({ projectKey }: { projectKey: string }) {
+  const gt = useGT();
+  const defaults = useBrowserDefaults();
+  const choices = defaults.profiles.filter((profile) => profile.kind !== "incognito");
+  const stored = defaults.projectProfiles[projectKey];
+  const selection =
+    stored !== undefined && choices.some((profile) => profile.id === stored)
+      ? stored
+      : USE_GLOBAL_BROWSER_PROFILE;
+  const nameOf = (profileId: string) =>
+    choices.find((profile) => profile.id === profileId)?.name ?? profileId;
+  return (
+    <Select
+      value={selection}
+      onValueChange={(value) => {
+        if (typeof value !== "string") return;
+        persistClientSettingsUpdate((current) => {
+          const { [projectKey]: _removed, ...rest } = current.browserProjectProfiles ?? {};
+          return {
+            ...current,
+            browserProjectProfiles:
+              value === USE_GLOBAL_BROWSER_PROFILE ? rest : { ...rest, [projectKey]: value },
+          };
+        }).catch((error) => {
+          console.error("Failed to save project browser profile", error);
+          toastManager.add(
+            stackedThreadToast({
+              type: "error",
+              title: gt("Could not save browser profile"),
+              description: error instanceof Error ? error.message : gt("An error occurred."),
+            }),
+          );
+        });
+      }}
+    >
+      <SelectTrigger size="sm" aria-label={gt("Browser profile for this project")}>
+        <SelectValue>
+          {selection === USE_GLOBAL_BROWSER_PROFILE
+            ? gt("Default ({profile})", { profile: nameOf(defaults.profileId) })
+            : nameOf(selection)}
+        </SelectValue>
+      </SelectTrigger>
+      <SelectPopup align="end" alignItemWithTrigger={false}>
+        <SelectItem hideIndicator value={USE_GLOBAL_BROWSER_PROFILE}>
+          <T>Use global default</T>
+        </SelectItem>
+        {choices.map((profile) => (
+          <SelectItem hideIndicator key={profile.id} value={profile.id}>
+            {profile.name}
+          </SelectItem>
+        ))}
       </SelectPopup>
     </Select>
   );
@@ -641,6 +701,13 @@ function ProjectDetail({
                 </Button>
               </div>
             }
+          />
+          <SettingsRow
+            title={gt("Browser profile")}
+            description={gt(
+              "New browser tabs of this project open in this profile. Other projects keep using the global default.",
+            )}
+            control={<ProjectBrowserProfileSelect projectKey={group.projectKey} />}
           />
           {canOrganize ? (
             <>

@@ -14,6 +14,7 @@ import {
   openUrlInPreview,
 } from "~/browser/openFileInPreview";
 import * as previewRuntime from "~/browser/previewRuntime";
+import * as browserHistoryStore from "~/browserHistoryStore";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import {
   hostRightPanel,
@@ -151,6 +152,55 @@ describe("openPreviewSession", () => {
           profileId: "work",
         },
       });
+    },
+  );
+
+  it.each(["session", "link"] as const)(
+    "opens a %s in the profile chosen for the thread's project",
+    async (entryPoint) => {
+      __setClientSettingsForTests({
+        ...DEFAULT_CLIENT_SETTINGS,
+        browserDefaultProfileId: "work",
+        browserProfiles: [
+          { id: "work", name: "Work", kind: "persistent" },
+          { id: "novulo", name: "Novulo", kind: "persistent" },
+          { id: "igh", name: "IGH", kind: "persistent" },
+        ],
+        browserProjectProfiles: { "project-novulo": "novulo", "project-igh": "igh" },
+      });
+      const projectKey = vi.spyOn(browserHistoryStore, "resolveThreadProjectKey");
+      const openPreview = vi.fn(async () => AsyncResult.success(snapshot));
+      const profileIdOf = () =>
+        (openPreview.mock.lastCall as unknown as [{ input: { profileId: string } }])[0].input
+          .profileId;
+      const open = async () => {
+        if (entryPoint === "session") {
+          await openPreviewSession({ openPreview, threadRef });
+        } else {
+          await openUrlInPreview({ openPreview, threadRef, url: "https://t3.chat/" });
+        }
+      };
+
+      projectKey.mockReturnValue("project-novulo");
+      await open();
+      expect(profileIdOf()).toBe("novulo");
+
+      projectKey.mockReturnValue("project-igh");
+      await open();
+      expect(profileIdOf()).toBe("igh");
+
+      // A project without a choice, or one not loaded yet, keeps the global default.
+      projectKey.mockReturnValue("project-other");
+      await open();
+      expect(profileIdOf()).toBe("work");
+      projectKey.mockReturnValue(undefined);
+      await open();
+      expect(profileIdOf()).toBe("work");
+
+      // An explicit profile, such as the Browser button's profile menu, still wins.
+      projectKey.mockReturnValue("project-novulo");
+      await openPreviewSession({ openPreview, threadRef, profileId: "igh" });
+      expect(profileIdOf()).toBe("igh");
     },
   );
 

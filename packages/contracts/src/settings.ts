@@ -479,6 +479,12 @@ export const ClientSettingsSchema = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_BROWSER_PROFILE_ID)),
   ),
 
+  // Project group key -> profile that new browser tabs of that project open in.
+  // A project without an entry uses `browserDefaultProfileId`.
+  browserProjectProfiles: Schema.Record(TrimmedNonEmptyString, BrowserProfileId).pipe(
+    Schema.withDecodingDefault(Effect.succeed({})),
+  ),
+
   confirmQuit: QuitConfirmationModeSetting.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_QUIT_CONFIRMATION_MODE)),
   ),
@@ -2143,6 +2149,9 @@ export const ClientSettingsPatch = Schema.Struct({
   browserAutoShowFloatingPreview: Schema.optionalKey(Schema.Boolean),
   browserProfiles: Schema.optionalKey(Schema.Array(BrowserProfile)),
   browserDefaultProfileId: Schema.optionalKey(BrowserProfileId),
+  browserProjectProfiles: Schema.optionalKey(
+    Schema.Record(TrimmedNonEmptyString, BrowserProfileId),
+  ),
   confirmQuit: Schema.optionalKey(QuitConfirmationMode),
   confirmThreadArchive: Schema.optionalKey(Schema.Boolean),
   confirmTerminalClose: Schema.optionalKey(Schema.Boolean),

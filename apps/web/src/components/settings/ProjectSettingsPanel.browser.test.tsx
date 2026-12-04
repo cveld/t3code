@@ -13,7 +13,7 @@ import {
   type AuthEnvironmentScope,
   type AuthSessionState,
 } from "@t3tools/contracts";
-import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts/settings";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import {
   createMemoryHistory,
@@ -52,6 +52,8 @@ const state = vi.hoisted(() => ({
   releaseUploads: vi.fn(),
   clearDraft: vi.fn(),
   toast: vi.fn(),
+  clientSettings: null as ClientSettings | null,
+  persistClientSettings: vi.fn(),
 }));
 
 // Session grants come from the server; each test drives them through these atoms.
@@ -101,8 +103,11 @@ vi.mock(import("~/state/use-atom-command"), async (original) => ({
 }));
 vi.mock(import("~/hooks/useSettings"), async (original) => ({
   ...(await original()),
-  useClientSettings: ((selector?: (settings: typeof DEFAULT_CLIENT_SETTINGS) => unknown) =>
-    selector ? selector(DEFAULT_CLIENT_SETTINGS) : DEFAULT_CLIENT_SETTINGS) as never,
+  useClientSettings: ((selector?: (settings: typeof DEFAULT_CLIENT_SETTINGS) => unknown) => {
+    const settings = state.clientSettings ?? DEFAULT_CLIENT_SETTINGS;
+    return selector ? selector(settings) : settings;
+  }) as never,
+  persistClientSettingsUpdate: state.persistClientSettings as never,
 }));
 vi.mock(import("~/localApi"), async (original) => ({
   ...(await original()),
@@ -180,6 +185,7 @@ function deferred<T>() {
 
 function setup() {
   vi.clearAllMocks();
+  state.clientSettings = null;
   state.sessions.clear();
   for (const id of [primaryId, remoteId])
     state.sessions.set(id, Atom.make<SessionResult>(writable()).pipe(Atom.keepAlive));
@@ -347,6 +353,56 @@ describe("project organization", () => {
       [primaryId, true],
       [remoteId, true],
     ]);
+  });
+});
+
+describe("project browser profile", () => {
+  const withProfiles = (browserProjectProfiles: Record<string, string> = {}): ClientSettings => ({
+    ...DEFAULT_CLIENT_SETTINGS,
+    browserProfiles: [
+      { id: "novulo", name: "Novulo", kind: "persistent" },
+      { id: "igh", name: "IGH", kind: "persistent" },
+    ],
+    browserProjectProfiles,
+  });
+  const trigger = () => page.getByRole("combobox", { name: "Browser profile for this project" });
+
+  it("saves the profile chosen for this project only", async () => {
+    setup();
+    const current = withProfiles({ "other-project": "igh" });
+    state.clientSettings = current;
+    state.persistClientSettings.mockReset().mockResolvedValue(undefined);
+    await using _screen = await mountPanel({ machine: primaryId });
+    await expect.element(trigger()).toHaveTextContent("Default (Default)");
+
+    await userEvent.click(trigger());
+    await userEvent.click(page.getByRole("option", { name: "Novulo" }));
+
+    expect(state.persistClientSettings).toHaveBeenCalledOnce();
+    const update = state.persistClientSettings.mock.calls[0]![0] as (
+      settings: ClientSettings,
+    ) => ClientSettings;
+    expect(update(current).browserProjectProfiles).toEqual({
+      "other-project": "igh",
+      [projectKey()]: "novulo",
+    });
+  });
+
+  it("shows the saved profile and removes the choice for 'Use global default'", async () => {
+    setup();
+    const current = withProfiles({ [projectKey()]: "igh", keep: "novulo" });
+    state.clientSettings = current;
+    state.persistClientSettings.mockReset().mockResolvedValue(undefined);
+    await using _screen = await mountPanel({ machine: primaryId });
+    await expect.element(trigger()).toHaveTextContent("IGH");
+
+    await userEvent.click(trigger());
+    await userEvent.click(page.getByRole("option", { name: "Use global default" }));
+
+    const update = state.persistClientSettings.mock.calls[0]![0] as (
+      settings: ClientSettings,
+    ) => ClientSettings;
+    expect(update(current).browserProjectProfiles).toEqual({ keep: "novulo" });
   });
 });
 

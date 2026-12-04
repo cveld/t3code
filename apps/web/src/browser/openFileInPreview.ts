@@ -31,6 +31,7 @@ import {
 } from "~/rightPanelStore";
 
 import { resolveBrowserDefaults } from "./browserDefaults";
+import { resolveThreadBrowserProfileId } from "./threadBrowserProfile";
 import { msg } from "gt-react";
 import { m } from "~/i18n/messages";
 
@@ -86,7 +87,7 @@ export async function openUrlInPreview<E>(input: {
       threadId: threadRef.threadId,
       url: input.url,
       viewport: defaults.viewport,
-      profileId: input.profileId ?? defaults.profileId,
+      profileId: input.profileId ?? resolveThreadBrowserProfileId(defaults, threadRef),
       ...(runtime === undefined
         ? {}
         : { runtime, zoomFactor: defaults.zoomFactor, colorScheme: defaults.appearance }),
