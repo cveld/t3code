@@ -585,7 +585,7 @@ function readThreadProjectRef(ref: ScopedThreadRef): ScopedProjectRef | null {
  * land. Until the project loads, or client settings hydrate (the grouping is
  * unknown before then), the last registration stands and writes stay queued.
  */
-function resolveThreadProjectKey(ref: ScopedThreadRef): string | undefined {
+export function resolveThreadProjectKey(ref: ScopedThreadRef): string | undefined {
   const state = useBrowserHistoryStore.getState();
   const registered = state.projectKeyByThreadKey[scopedThreadKey(ref)];
   if (!isClientSettingsHydrated()) {
@@ -715,7 +715,7 @@ export function removeUrlForThread(ref: ScopedThreadRef, url: string): void {
 
 const EMPTY_HISTORY: ReadonlyArray<BrowserHistoryEntry> = [];
 
-function useThreadHistoryProjectKey(ref: ScopedThreadRef): string | null {
+export function useThreadHistoryProjectKey(ref: ScopedThreadRef): string | null {
   const threadKey = scopedThreadKey(ref);
   const shellProjectId = useQuietThreadShell(ref)?.projectId ?? null;
   const draftProjectKey = useComposerDraftStore((state) => {
