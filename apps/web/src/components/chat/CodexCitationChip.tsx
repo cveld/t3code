@@ -1,4 +1,4 @@
-import { T, useGT, Var } from "gt-react";
+import { T, part, plural, useGT, Var } from "gt-react";
 import { useId } from "react";
 import {
   codexCitationMarkdown,
@@ -13,8 +13,11 @@ export function CodexCitationChip({ citation }: { citation: CodexCitation }) {
   const gt = useGT();
   const descriptionId = useId();
   const numbers = citation.sources.map((source) => source.number).join(", ");
-  const values = { count: citation.sources.length, numbers };
-  const label = gt("{count, plural, one {Source {numbers}} other {Sources {numbers}}}", values);
+  const count = citation.sources.length;
+  const label = gt`${plural(
+    { count },
+    { one: part`Source ${{ numbers }}`, other: part`Sources ${{ numbers }}` },
+  )}`;
 
   return (
     <span
@@ -24,14 +27,17 @@ export function CodexCitationChip({ citation }: { citation: CodexCitation }) {
       <Popover>
         <PopoverTrigger
           render={<ContextChip kind="citation" render={<button type="button" />} />}
-          aria-label={gt(
-            "{count, plural, one {View source {numbers}} other {View sources {numbers}}}",
-            values,
-          )}
-          title={gt(
-            "{count, plural, one {Source {numbers}. Source URL unavailable.} other {Sources {numbers}. Source URL unavailable.}}",
-            values,
-          )}
+          aria-label={gt`${plural(
+            { count },
+            { one: part`View source ${{ numbers }}`, other: part`View sources ${{ numbers }}` },
+          )}`}
+          title={gt`${plural(
+            { count },
+            {
+              one: part`Source ${{ numbers }}. Source URL unavailable.`,
+              other: part`Sources ${{ numbers }}. Source URL unavailable.`,
+            },
+          )}`}
         >
           <ContextChipLabel className="tabular-nums">{numbers}</ContextChipLabel>
         </PopoverTrigger>

@@ -747,9 +747,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
   // Without a Working shelf the running threads sit among the idle ones, so
   // they are tracked by key to stay visible when the Idle shelf folds.
   const runningAmongIdle = new Set<string>(
-    workingShelfEnabled
-      ? []
-      : partition.activeThreads.filter(isThreadWorking).map(threadShellKey),
+    workingShelfEnabled ? [] : partition.activeThreads.filter(isThreadWorking).map(threadShellKey),
   );
   const draggableThreadKeys = resolveSidebarReorderableThreadKeys({
     threads: partition.visibleThreads,
@@ -3997,7 +3995,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             <SidebarSectionHeader
                               key="idle-shelf-header"
                               marker="idle-header"
-                              label={gt("Idle", { $context: "sidebar section" })}
+                              label={gt({ context: "sidebar section" })`Idle`}
                               count={activeThreads.length}
                               toggle={{
                                 expanded: idleShelfExpanded,

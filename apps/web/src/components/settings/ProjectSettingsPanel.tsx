@@ -183,17 +183,17 @@ function ProjectBrowserProfileSelect({ projectKey }: { projectKey: string }) {
           toastManager.add(
             stackedThreadToast({
               type: "error",
-              title: gt("Could not save browser profile"),
-              description: error instanceof Error ? error.message : gt("An error occurred."),
+              title: gt`Could not save browser profile`,
+              description: error instanceof Error ? error.message : gt`An error occurred.`,
             }),
           );
         });
       }}
     >
-      <SelectTrigger size="sm" aria-label={gt("Browser profile for this project")}>
+      <SelectTrigger size="sm" aria-label={gt`Browser profile for this project`}>
         <SelectValue>
           {selection === USE_GLOBAL_BROWSER_PROFILE
-            ? gt("Default ({profile})", { profile: nameOf(defaults.profileId) })
+            ? gt`Default (${{ profile: nameOf(defaults.profileId) }})`
             : nameOf(selection)}
         </SelectValue>
       </SelectTrigger>
@@ -701,10 +701,8 @@ function ProjectDetail({
             }
           />
           <SettingsRow
-            title={gt("Browser profile")}
-            description={gt(
-              "New browser tabs of this project open in this profile. Other projects keep using the global default.",
-            )}
+            title={gt`Browser profile`}
+            description={gt`New browser tabs of this project open in this profile. Other projects keep using the global default.`}
             control={<ProjectBrowserProfileSelect projectKey={group.projectKey} />}
           />
           {canOrganize ? (

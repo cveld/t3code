@@ -1,7 +1,7 @@
 import type { Extension, Tokenizer } from "micromark-util-types";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
-import { unified, type Processor } from "unified";
+import { unified, type Plugin, type Processor } from "unified";
 
 import { remarkCodexDirectives } from "./codexMarkdownDirectives.ts";
 import { remarkNormalizeListItemIndentation } from "./markdownListIndentation.ts";
@@ -44,6 +44,7 @@ interface MarkdownNode {
   data?: {
     codexCitationMarkdown?: string;
     codexCitationRaw?: string;
+    codexCitationSourceText?: string;
     hName?: string;
     hProperties?: Record<string, unknown>;
   };
@@ -190,6 +191,7 @@ function transformCitations(tree: MarkdownNode, source: string, options: Citatio
         position: { start: node.position.start, end },
         data: {
           codexCitationMarkdown: citation ? codexCitationMarkdown(citation) : "",
+          codexCitationSourceText: raw,
           ...(citation
             ? {
                 hName: "span",
@@ -267,7 +269,7 @@ function createCitationParser(isStreaming: boolean) {
   return unified()
     .use(remarkParse)
     .use(remarkGfm)
-    .use(remarkNormalizeListItemIndentation)
+    .use(remarkNormalizeListItemIndentation as unknown as Plugin<[]>)
     .use(remarkCodexDirectives)
     .use(remarkCodexCitations, { isStreaming })
     .freeze();
@@ -286,12 +288,25 @@ export function renderCodexCitationsAsMarkdown(
   const tree = parser.runSync(parser.parse(markdown), { value: markdown }) as MarkdownNode;
   const replacements: { readonly start: number; readonly end: number; readonly text: string }[] =
     [];
+  // Citations come out in source order. Over-indented list items are re-parsed from their own
+  // text, so their positions do not address `markdown`; those are found again from the end of
+  // the previous replacement.
+  let searchFrom = 0;
   function collect(node: MarkdownNode): void {
     const text = node.data?.codexCitationMarkdown;
-    const start = node.position?.start.offset;
-    const end = node.position?.end.offset;
-    if (text !== undefined && start !== undefined && end !== undefined) {
-      replacements.push({ start, end, text });
+    const raw = node.data?.codexCitationSourceText;
+    let start = node.position?.start.offset;
+    let end = node.position?.end.offset;
+    if (text !== undefined && raw !== undefined) {
+      if (start === undefined || end === undefined || markdown.slice(start, end) !== raw) {
+        const found = markdown.indexOf(raw, searchFrom);
+        start = found === -1 ? undefined : found;
+        end = found === -1 ? undefined : found + raw.length;
+      }
+      if (start !== undefined && end !== undefined && start >= searchFrom) {
+        replacements.push({ start, end, text });
+        searchFrom = end;
+      }
     }
     for (const child of node.children ?? []) collect(child);
   }
