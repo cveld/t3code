@@ -55,6 +55,14 @@ T3 Code can also run its own Codex runtime on a ChatGPT account connection. Open
 - **Usage limits**: Limit stops display the exhausted window, reset time, and (on workspace plans) whether credits or spend limits need adjustment.
 - **Feedback to OpenAI**: Send `/feedback <description>` in an existing Codex thread to upload conversation and Codex logs to OpenAI.
 
+## Source citations
+
+Codex research responses can include numbered source citations. On web and desktop, select a
+citation to inspect its source IDs and any cited line ranges. Source IDs identify references in
+Codex's context; when no destination link is supplied, the details say the source URL is unavailable.
+
+Mobile and copied responses show readable source references with the same numbering.
+
 ## OpenAI Chrome extension
 
 Using your signed-in Chrome profile via [OpenAI's Chrome extension](https://learn.chatgpt.com/docs/chrome-extension) requires a browser connection for the Codex thread. For remote environments, forward the remote page's port or use a reachable URL—T3 Code's built-in preview browser uses its own separate session.

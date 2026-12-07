@@ -98,6 +98,8 @@ import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
 import { AssistantCitationEmbed } from "./chat/AssistantCitationChip";
 import { MarkdownThreadLink } from "./chat/MarkdownThreadLink";
 import { artifactTemplateFromHastProperties } from "@t3tools/shared/codexArtifactTemplates";
+import { codexCitationFromHastProperties } from "@t3tools/shared/codexCitations";
+import { CodexCitationChip } from "./chat/CodexCitationChip";
 import {
   decodeMarkdownLinkEscapes,
   renderCodexInlineDirectivesAsMarkdown,
@@ -1263,6 +1265,14 @@ const CHAT_MARKDOWN_COMPONENTS = {
   h4: markdownHeadingRenderer(4),
   h5: markdownHeadingRenderer(5),
   h6: markdownHeadingRenderer(6),
+  span: function MarkdownSpan({ node, children, ...props }) {
+    const citation = codexCitationFromHastProperties(node?.properties);
+    return citation ? (
+      <CodexCitationChip citation={citation} />
+    ) : (
+      <span {...props}>{children}</span>
+    );
+  },
   div: function MarkdownDiv({ node, children, ...props }) {
     const { onUseArtifactTemplate } = use(ChatMarkdownRendererContext);
     const artifactTemplate = artifactTemplateFromHastProperties(node?.properties);
@@ -2121,7 +2131,7 @@ function wordsOptions(
 ): WordsHastOptions {
   let byFlags = markdownOptions.get(extensions);
   if (!byFlags) markdownOptions.set(extensions, (byFlags = new Map()));
-  const key = `${+flags.math}${+flags.breaks}${+flags.escapeHtml}${+flags.insights}`;
+  const key = `${+flags.math}${+flags.breaks}${+flags.escapeHtml}${+flags.insights}${+(flags.streaming === true)}`;
   let options = byFlags.get(key);
   if (!options) byFlags.set(key, (options = { ...flags, extensions }));
   return options;
@@ -2200,6 +2210,8 @@ function markdownIslandOptions(state: ChatMarkdownComponentState): MarkdownIslan
           return GITHUB_ALERT_PRESENTATIONS[String(node.properties.dataAlert ?? "")] !== undefined;
         case "div":
           return artifactTemplateFromHastProperties(node.properties) !== null;
+        case "span":
+          return codexCitationFromHastProperties(node.properties) !== null;
         case "input":
           return node.properties.type === "checkbox" && onTaskListChange !== undefined;
         case "code": {
@@ -2300,8 +2312,13 @@ function ChatMarkdown({
   }, [isStreaming, streamingId]);
   // Streaming re-renders only the last block; offsets for task edits, and extensions that read
   // the whole message, need the whole text.
+  // Source citations are numbered across the whole message, so it renders as one piece.
   const streamingBlocks =
-    props.isStreaming === true && !inline && extensions === NO_EXTENSIONS && !props.onTaskListChange
+    props.isStreaming === true &&
+    !inline &&
+    extensions === NO_EXTENSIONS &&
+    !props.onTaskListChange &&
+    !text.includes("")
       ? (splitMarkdownBlocks(text) ?? [text])
       : null;
   const { componentState, handleCopy, markdownRef, localMediaPreview, closeLocalMediaPreview } =
@@ -2315,6 +2332,7 @@ function ChatMarkdown({
     breaks: lineBreaks,
     escapeHtml: !parseRawHtml,
     insights: renderInsights && text.includes("★ Insight"),
+    streaming: isStreaming === true && text.includes(""),
   });
   const blocks = streamingBlocks ?? [text];
 

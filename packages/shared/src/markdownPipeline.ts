@@ -21,6 +21,7 @@ import { remarkCodexDirectives } from "./codexMarkdownDirectives.ts";
 import { absoluteFilePathMatches } from "./markdownLinks.ts";
 import { remarkEndAutolinksAtScriptPunctuation } from "./markdownScriptPunctuationAutolinks.ts";
 import { isWindowsAbsolutePath } from "./path.ts";
+import { remarkCodexCitations } from "./codexCitations.ts";
 import {
   CHAT_MARKDOWN_SANITIZE_SCHEMA,
   chatMarkdownImageSource,
@@ -126,6 +127,7 @@ export const CHAT_MARKDOWN_REMARK_PLUGINS: PluggableList = [
   remarkNormalizeListItemIndentation,
   remarkLinkAbsoluteFilePaths,
   remarkCodexDirectives,
+  remarkCodexCitations,
   remarkBreakAroundImageLines,
   remarkPreserveCodeMeta,
   remarkNormalizeLinksAndTagInlineCode,
@@ -145,6 +147,7 @@ export const CHAT_MARKDOWN_REMARK_PLUGINS_WITH_BREAKS: PluggableList = [
   remarkNormalizeListItemIndentation,
   remarkLinkAbsoluteFilePaths,
   remarkCodexDirectives,
+  remarkCodexCitations,
   remarkBreakAroundImageLines,
   remarkBreaks,
   remarkPreserveCodeMeta,
@@ -228,6 +231,29 @@ function rehypeRawWhenPresent(this: Processor) {
   ) => unknown;
   return (tree: MarkdownImageHastNode, file: unknown) =>
     needsHtmlParser(tree, TOP_SCOPE) ? transform(tree, file) : undefined;
+}
+
+const streamingRemarkPlugins = (plugins: PluggableList): PluggableList =>
+  plugins.map((plugin) =>
+    plugin === remarkCodexCitations ? [remarkCodexCitations, { isStreaming: true }] : plugin,
+  );
+
+const STREAMING_REMARK_PLUGINS = streamingRemarkPlugins(CHAT_MARKDOWN_REMARK_PLUGINS);
+const STREAMING_REMARK_PLUGINS_WITH_BREAKS = streamingRemarkPlugins(
+  CHAT_MARKDOWN_REMARK_PLUGINS_WITH_BREAKS,
+);
+
+export function chatMarkdownRemarkPlugins({
+  isStreaming = false,
+  lineBreaks = false,
+}: {
+  readonly isStreaming?: boolean;
+  readonly lineBreaks?: boolean;
+} = {}): PluggableList {
+  if (isStreaming) {
+    return lineBreaks ? STREAMING_REMARK_PLUGINS_WITH_BREAKS : STREAMING_REMARK_PLUGINS;
+  }
+  return lineBreaks ? CHAT_MARKDOWN_REMARK_PLUGINS_WITH_BREAKS : CHAT_MARKDOWN_REMARK_PLUGINS;
 }
 
 export const CHAT_MARKDOWN_REHYPE_PLUGINS: PluggableList = [

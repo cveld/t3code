@@ -10,6 +10,7 @@ import {
   artifactTemplateFromHastProperties,
   codexArtifactTemplatePresentationLabel,
 } from "./codexArtifactTemplates.ts";
+import { codexCitationFromHastProperties } from "./codexCitations.ts";
 import { buildFileLinkParentSuffixByPath, fileLinkLabel } from "./fileLinks.ts";
 import {
   classifyMarkdownImageSource,
@@ -38,8 +39,8 @@ import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import {
   remarkAssistantInsights,
+  chatMarkdownRemarkPlugins,
   CHAT_MARKDOWN_REHYPE_PLUGINS,
-  CHAT_MARKDOWN_REMARK_PLUGINS,
   CHAT_MARKDOWN_REMARK_PLUGINS_WITH_BREAKS,
   CHAT_USER_MARKDOWN_REMARK_PLUGINS,
   chatMarkdownImageSource,
@@ -49,18 +50,25 @@ import {
 
 // Inline wrappers (including Shiki token spans) must not split a search phrase.
 
-function assistantTextProcessor(lineBreaks = false, renderInsights = false) {
+function createAssistantProcessor(isStreaming = false, lineBreaks = false, renderInsights = false) {
   return unified()
     .use(remarkParse)
     .use(renderInsights ? [remarkAssistantInsights] : [])
-    .use(lineBreaks ? CHAT_MARKDOWN_REMARK_PLUGINS_WITH_BREAKS : CHAT_MARKDOWN_REMARK_PLUGINS)
+    .use(chatMarkdownRemarkPlugins({ isStreaming, lineBreaks }))
     .use(remarkRehype, { allowDangerousHtml: true })
     .use(CHAT_MARKDOWN_REHYPE_PLUGINS);
 }
-const assistantProcessor = assistantTextProcessor();
-const assistantBreaksProcessor = assistantTextProcessor(true);
-const insightProcessor = assistantTextProcessor(false, true);
-const insightBreaksProcessor = assistantTextProcessor(true, true);
+const assistantProcessors = new Map<string, ReturnType<typeof createAssistantProcessor>>();
+function assistantProcessorFor(isStreaming: boolean, lineBreaks: boolean, renderInsights: boolean) {
+  const key = `${isStreaming}:${lineBreaks}:${renderInsights}`;
+  let processor = assistantProcessors.get(key);
+  if (!processor) {
+    processor = createAssistantProcessor(isStreaming, lineBreaks, renderInsights);
+    assistantProcessors.set(key, processor);
+  }
+  return processor;
+}
+
 // Tight <li> unwraps child paragraphs; over-indented <li> skips breakLines in wordsHast.ts.
 const listItemHtml = new WeakSet<object>();
 const recoveredListItems = new WeakSet<object>();
@@ -104,6 +112,7 @@ interface TextTree {
     readonly id?: unknown;
     readonly href?: unknown;
     readonly dataInlineCode?: unknown;
+    readonly dataCodexCitation?: unknown;
   };
   readonly children?: ReadonlyArray<TextTree>;
 }
@@ -115,6 +124,7 @@ function markdownThreadFindText(
     cwd,
     skills = [],
     lineBreaks = false,
+    isStreaming = false,
     renderInsights = false,
     theme,
   }: {
@@ -122,21 +132,15 @@ function markdownThreadFindText(
     cwd: string | undefined;
     skills?: readonly InlineSkill[];
     lineBreaks?: boolean;
+    isStreaming?: boolean;
     renderInsights?: boolean;
     theme: "dark" | "light" | undefined;
   },
 ): string[] {
   const processor = userMessage
     ? userProcessor
-    : lineBreaks
-      ? assistantBreaksProcessor
-      : assistantProcessor;
-  const renderer = renderInsights
-    ? lineBreaks
-      ? insightBreaksProcessor
-      : insightProcessor
-    : processor;
-  const tree = renderer.runSync(renderer.parse(markdown), markdown);
+    : assistantProcessorFor(isStreaming, lineBreaks, renderInsights);
+  const tree = processor.runSync(processor.parse(markdown), { value: markdown });
   const paths = [
     ...extractMarkdownLinkHrefs(renderCodexInlineDirectivesAsMarkdown(markdown)).map((href) =>
       encodeMarkdownLinkBoundaryWhitespace(decodeMarkdownLinkEscapes(href), true),
@@ -173,6 +177,12 @@ function markdownThreadFindText(
     inAnchor = false,
     rawBreak: "p" | "li" | false = false,
   ) => {
+    const codexCitation =
+      node.tagName === "span" ? codexCitationFromHastProperties(node.properties) : null;
+    if (codexCitation) {
+      text += codexCitation.sources.map((source) => source.number).join(", ");
+      return;
+    }
     const href = node.properties?.href ?? node.properties?.src;
     if (userMessage && typeof href === "string" && parseComposerContextHref(href)) {
       flush();
@@ -317,6 +327,7 @@ export function searchableMessageSegments(
     cwd,
     skills,
     lineBreaks: shouldPreserveAssistantLineBreaks(message.text),
+    isStreaming: message.streaming,
     renderInsights: true,
     theme,
   });

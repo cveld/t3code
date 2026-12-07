@@ -623,7 +623,7 @@ export function mathWrapperOf(element: Element | null): Element | null {
   return element?.closest(MATH_SELECTOR) ?? null;
 }
 
-/** A cell's text on one line, with each formula as its TeX. */
+/** A cell's text on one line, with each formula as its TeX and each citation as its reference. */
 function csvCellText(cell: Element): string {
   const parts: string[] = [];
   collectHtmlCellText(cell, parts, false);
@@ -824,6 +824,11 @@ function collectHtmlCellText(node: Node, parts: string[], preformatted: boolean)
       parts.push(element.getAttribute("data-markdown-copy")?.trim() ?? "");
       continue;
     }
+    if (element.hasAttribute("data-markdown-copy-text")) {
+      // A citation copies as its complete reference, not its number label.
+      parts.push(element.getAttribute("data-markdown-copy-text") ?? "");
+      continue;
+    }
     if (element.tagName === "BR") {
       parts.push(CELL_LINE_BREAK);
       continue;
@@ -999,6 +1004,9 @@ function sanitizedHtmlFrom(container: Element): string {
   }
   for (const wrapper of container.querySelectorAll(MATH_SELECTOR)) {
     wrapper.replaceWith(mathSourceElement(wrapper));
+  }
+  for (const node of container.querySelectorAll("[data-markdown-copy-text]")) {
+    node.textContent = node.getAttribute("data-markdown-copy-text");
   }
   for (const node of container.querySelectorAll(SANITIZED_HTML_SELECTOR)) {
     if (
@@ -1186,6 +1194,13 @@ export function chatMarkdownClipboardPayload(
       texts.push(math.getAttribute("data-markdown-copy")?.trim() ?? "");
       htmls.push(`<meta charset="utf-8">${mathSourceElement(math).outerHTML}`);
       continue;
+    }
+    const copySource = ancestorElement?.closest("[data-markdown-copy][data-markdown-copy-text]");
+    // A range inside a citation's number label omits its copy metadata wrapper.
+    if (copySource) {
+      const wrapper = copySource.cloneNode(false) as Element;
+      wrapper.append(...container.childNodes);
+      container.appendChild(wrapper);
     }
     // A range inside one code element clones only its text, which would otherwise be escaped as prose.
     if (ancestorElement?.closest("pre, code")) {
