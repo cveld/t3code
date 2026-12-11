@@ -3,6 +3,7 @@ import type { Root } from "hast";
 import { defaultSchema, sanitize, type Schema } from "hast-util-sanitize";
 
 import { CODEX_ARTIFACT_TEMPLATE_HAST_PROPERTIES } from "./codexArtifactTemplates.ts";
+import { CODEX_CITATION_HAST_PROPERTIES } from "./codexCitations.ts";
 import {
   isWindowsDrivePathHref,
   normalizeMarkdownLinkDestination,
@@ -222,7 +223,11 @@ export const CHAT_MARKDOWN_SANITIZE_SCHEMA = {
     ],
     blockquote: [...(defaultSchema.attributes?.blockquote ?? []), "dataAlert"],
     // Spaces typed at the start of a user's line (keepLeadingWhitespace).
-    span: [...(defaultSchema.attributes?.span ?? []), "dataLeadingWhitespace"],
+    span: [
+      ...(defaultSchema.attributes?.span ?? []),
+      "dataLeadingWhitespace",
+      ...CODEX_CITATION_HAST_PROPERTIES,
+    ],
     div: [...(defaultSchema.attributes?.div ?? []), ...CODEX_ARTIFACT_TEMPLATE_HAST_PROPERTIES],
     a: [...(defaultSchema.attributes?.a ?? []), "dataPullRequestAutolink"],
     img: [

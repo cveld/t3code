@@ -96,6 +96,7 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import type { ToolCallVisibility } from "@t3tools/contracts/settings";
+import { renderCodexCitationsAsMarkdown } from "@t3tools/shared/codexCitations";
 import { encodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
 import {
   hasThreadLinks,
@@ -132,6 +133,7 @@ import {
 } from "@t3tools/client-runtime/work-log/presentation";
 import {
   renderCodexInlineDirectivesAsMarkdown,
+  renderCodexDirectivesForCopy,
   splitCodexArtifactTemplateMarkdown,
 } from "@t3tools/shared/codexMarkdownDirectives";
 import { CHAT_LIST_ANCHOR_OFFSET, resolveChatListAnchoredEndSpace } from "@t3tools/shared/chatList";
@@ -1430,6 +1432,7 @@ function ArtifactTemplateCard(props: {
 
 const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   readonly markdown: string;
+  readonly isStreaming: boolean;
   readonly environmentId: EnvironmentId;
   readonly citationSource?: Pick<AssistantCitation, "threadId" | "messageId">;
   readonly onCiteAssistantText?: (citation: AssistantCitation) => void;
@@ -1445,12 +1448,16 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   readonly readAloudReadable?: boolean;
 }) {
   const gt = useGT();
+  const citationMarkdown = useMemo(
+    () => renderCodexCitationsAsMarkdown(props.markdown, { isStreaming: props.isStreaming }),
+    [props.markdown, props.isStreaming],
+  );
   const liveMarkdown = useLiveThreadLinkLabels(
-    props.markdown,
+    citationMarkdown,
     props.environmentId,
     useLinkedEnvironments(
-      hasThreadLinks(props.markdown) ? props.environmentId : null,
-      linkedThreadEnvironmentIds(props.markdown, props.environmentId),
+      hasThreadLinks(citationMarkdown) ? props.environmentId : null,
+      linkedThreadEnvironmentIds(citationMarkdown, props.environmentId),
     ),
   );
   const [quoteSelection, setQuoteSelection] = useState<{
@@ -2133,7 +2140,7 @@ function renderFeedEntry(
     readonly markdownLinkHandlers: MarkdownLinkHandlers;
     readonly renderMarkdownImage: MarkdownImageRenderer;
     readonly renderViewedImage: MarkdownImageRenderer;
-    readonly renderReasoning: (text: string, sourceId?: MessageId) => ReactNode;
+    readonly renderReasoning: (text: string, sourceId?: MessageId, isStreaming?: boolean) => ReactNode;
     readonly iconSubtleColor: string | import("react-native").ColorValue;
     readonly replyActionSize: { readonly button: number; readonly icon: number };
     readonly screenColor: string;
@@ -2256,6 +2263,7 @@ function renderFeedEntry(
         <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
           <AssistantMarkdownContent
             markdown={entry.text}
+            isStreaming={false}
             environmentId={props.environmentId}
             markdownStyles={markdownStyles.assistant}
             linkHandlers={props.markdownLinkHandlers}
@@ -2840,6 +2848,7 @@ function renderFeedEntry(
           <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
             <AssistantMarkdownContent
               markdown={renderedText}
+              isStreaming={message.streaming}
               environmentId={props.environmentId}
               citationSource={{ threadId: props.threadId, messageId: message.id }}
               onCiteAssistantText={props.onCiteAssistantText}
@@ -2864,7 +2873,7 @@ function renderFeedEntry(
           <View className="mt-1 flex-row items-center gap-1">
             <CopyTextButton
               accessibilityLabel={m(msg("Copy message"))}
-              text={renderedText}
+              text={renderCodexDirectivesForCopy(renderCodexCitationsAsMarkdown(renderedText))}
               onBeforeCopy={props.onCancelPendingWorkRowCopy}
               tintColor={iconSubtleColor}
               buttonSize={props.replyActionSize.button}
@@ -3995,9 +4004,10 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     ) : null;
   };
   const markdownStyles = useMarkdownStyles();
-  const renderReasoning = (text: string, sourceId?: MessageId) => (
+  const renderReasoning = (text: string, sourceId?: MessageId, isStreaming = false) => (
     <AssistantMarkdownContent
       markdown={text}
+      isStreaming={isStreaming}
       environmentId={props.environmentId}
       {...(sourceId
         ? {
@@ -4635,10 +4645,20 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       coordinator = createWorkRowCopyCoordinator({ onCopyStart: notifyClipboardWriteStart });
       workRowCopyRef.current = coordinator;
     }
+    const reasoning =
+      request.row.projectedItem.item.type === "reasoning" ? request.row.projectedItem.item : null;
     void coordinator.copy({
       ...request,
       resolve: m,
-      onCopy: commitCopyWorkRow,
+      onCopy: reasoning
+        ? (rowId, value) =>
+            commitCopyWorkRow(
+              rowId,
+              renderCodexDirectivesForCopy(
+                renderCodexCitationsAsMarkdown(value, { isStreaming: reasoning.streaming }),
+              ),
+            )
+        : commitCopyWorkRow,
     });
   };
 

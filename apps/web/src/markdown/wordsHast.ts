@@ -8,6 +8,7 @@ import wordsWasm from "@pierre/words/wasm";
 import { decodeHTML, decodeHTMLAttribute } from "entities";
 import { find, html as htmlSchema, svg as svgSchema } from "property-information";
 import { resolveCodexArtifactTemplate } from "@t3tools/shared/codexArtifactTemplates";
+import { codexCitationText, splitCodexCitations } from "@t3tools/shared/codexCitations";
 import { resolveCodexFileCitationLink } from "@t3tools/shared/codexFileCitations";
 import type { ReferenceAutolink } from "@t3tools/client-runtime/source-control-clients";
 import { expandGithubEmojiAliases } from "@t3tools/client-runtime/pull-request-markdown";
@@ -63,6 +64,8 @@ export interface WordsHastOptions {
   readonly escapeHtml: boolean;
   /** `★ Insight ───` blocks render as insight callouts. */
   readonly insights: boolean;
+  /** The message is still arriving, so a Codex source citation cut off at its end stays hidden. */
+  readonly streaming?: boolean;
   readonly extensions: MarkdownExtensions;
 }
 
@@ -507,6 +510,10 @@ interface Walk {
   readonly insightMarker: RegExp | null;
   /** Soft breaks apply to headings: breaks are on and every heading is Markdown, not raw HTML. */
   readonly breakHeadings: boolean;
+  /** Codex source numbers, shared by the whole message so a source keeps its number. */
+  readonly citations: Map<string, number>;
+  /** The last text of a streaming message, where a cut-off Codex citation is still arriving. */
+  readonly streamingTail: Text | null;
 }
 
 /** UTF-16 offsets for the UTF-8 byte offsets in Words' `data-sourcepos`. */
@@ -634,7 +641,12 @@ function recoverIndentedCode(
   if (first?.type !== "text" || !first.value.startsWith(INLINE_PREFIX)) return false;
   first.value = first.value.slice(INLINE_PREFIX.length);
   if (first.value === "") block.children.shift();
-  transform(recovered, { ...walk, source }, inLink, inCode);
+  // The end of the message moves with the text into the recovered blocks.
+  const streamingTail =
+    walk.streamingTail && containsNode(code, walk.streamingTail)
+      ? lastText(recovered)
+      : walk.streamingTail;
+  transform(recovered, { ...walk, source, streamingTail }, inLink, inCode);
   transform(item, walk, inLink, inCode);
   let blocks = recovered.children.filter(
     (child) => !(child.type === "text" && child.value.trim() === ""),
@@ -701,6 +713,46 @@ const link = (href: string, label: string, properties: Element["properties"] = {
   children: [{ type: "text", value: label }],
 });
 
+function containsNode(node: Element, target: Text): boolean {
+  return node.children.some((child) =>
+    child === target ? true : child.type === "element" && containsNode(child, target),
+  );
+}
+
+/** The last text in the document that shows something. */
+function lastText(node: Root | Element): Text | null {
+  for (let index = node.children.length - 1; index >= 0; index--) {
+    const child = node.children[index]!;
+    if (child.type === "text" && child.value.trim()) return child;
+    if (child.type === "element") {
+      const found = lastText(child);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+/** Codex source citations in text, as the chips the renderer shows; null when the text has none. */
+function citationContent(node: Text, walk: Walk): ElementContent[] | null {
+  const value = node.value;
+  const parts = splitCodexCitations(value, walk.citations, {
+    isStreaming: node === walk.streamingTail,
+  });
+  if (!parts) return null;
+  return parts.flatMap((part): ElementContent[] =>
+    typeof part === "string"
+      ? (linkText(part, walk) ?? [{ type: "text", value: part }])
+      : [
+          {
+            type: "element",
+            tagName: "span",
+            properties: { dataCodexCitation: JSON.stringify(part) },
+            children: [{ type: "text", value: codexCitationText(part) }],
+          },
+        ],
+  );
+}
+
 /** Links in text: absolute file paths (remarkLinkAbsoluteFilePaths), then a change request's references. */
 function linkText(value: string, walk: Walk): ElementContent[] | null {
   let parts: ElementContent[] = [];
@@ -745,6 +797,12 @@ function transform(node: Root | Element, walk: Walk, inLink: boolean, inCode: bo
         child.value = expandGithubEmojiAliases(child.value);
       }
       if (inLink) continue;
+      const cited = citationContent(child, walk);
+      if (cited) {
+        children.splice(index, 1, ...cited);
+        index += cited.length - 1;
+        continue;
+      }
       const parts = linkText(child.value, walk);
       if (!parts) continue;
       children.splice(index, 1, ...parts);
@@ -1410,6 +1468,8 @@ export function wordsHast(text: string, options: WordsHastOptions): Root {
     mathKey: `t3-math-${Math.random().toString(36).slice(2)}`,
     insightMarker: insights?.marker ?? null,
     breakHeadings: options.breaks && !hasRawHeading(source, renderOptions),
+    citations: new Map(),
+    streamingTail: options.streaming ? lastText(tree) : null,
   };
   transform(tree, walk, false, false);
   preserveImageSourceMeta(tree as never);

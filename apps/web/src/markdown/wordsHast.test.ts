@@ -341,3 +341,43 @@ describe("wordsHast", () => {
     expect(html).toContain('aria-label="y"');
   });
 });
+
+describe("Codex source citations", () => {
+  const cite = (...parts: string[]) => `\uE200cite\uE202${parts.join("\uE202")}\uE201`;
+  // The token itself rides in a data attribute, so look at the text the page shows.
+  const shown = (html: string) => html.replace(/<[^>]*>/g, "");
+  const citations = (html: string) =>
+    [...html.matchAll(/<span data-codex-citation="([^"]*)">([^<]*)<\/span>/g)].map((match) => ({
+      label: match[2],
+      data: JSON.parse(match[1]!.replaceAll("&#x22;", '"')),
+    }));
+
+  it("numbers sources across the whole message and shows each citation as its label", () => {
+    const html = wordsHtml(
+      `One ${cite("a_b")}.\n\nTwo ${cite("c", "a_b", "L2-L4")} and ${cite("c")}.`,
+    );
+    expect(shown(html)).not.toContain("\uE200");
+    expect(citations(html).map(({ label }) => label)).toEqual([
+      "[Source 1: a_b]",
+      "[Source 2: c; Source 1: a_b; L2-L4]",
+      "[Source 2: c]",
+    ]);
+  });
+
+  it("leaves citations in code and links as the text they were written as", () => {
+    const html = wordsHtml(
+      `\`${cite("x")}\` [link ${cite("y")}](https://example.com)\n\n\`\`\`\n${cite("z")}\n\`\`\``,
+    );
+    expect(citations(html)).toEqual([]);
+    expect(html).toContain("\uE200cite");
+  });
+
+  it("hides a citation the stream has cut off only at the end of the message", () => {
+    const partial = "\uE200cite\uE202next";
+    const streaming = { streaming: true };
+    expect(shown(wordsHtml(`Done ${cite("a")}. ${partial}`, streaming))).not.toContain("\uE200");
+    expect(shown(wordsHtml(`Done ${cite("a")}. ${partial}`))).toContain(partial);
+    // Text after it shows it is no longer the end of the message.
+    expect(shown(wordsHtml(`${partial}\n\nLater.`, streaming))).toContain(partial);
+  });
+});
