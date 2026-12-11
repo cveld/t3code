@@ -2140,7 +2140,11 @@ function renderFeedEntry(
     readonly markdownLinkHandlers: MarkdownLinkHandlers;
     readonly renderMarkdownImage: MarkdownImageRenderer;
     readonly renderViewedImage: MarkdownImageRenderer;
-    readonly renderReasoning: (text: string, sourceId?: MessageId, isStreaming?: boolean) => ReactNode;
+    readonly renderReasoning: (
+      text: string,
+      sourceId?: MessageId,
+      isStreaming?: boolean,
+    ) => ReactNode;
     readonly iconSubtleColor: string | import("react-native").ColorValue;
     readonly replyActionSize: { readonly button: number; readonly icon: number };
     readonly screenColor: string;

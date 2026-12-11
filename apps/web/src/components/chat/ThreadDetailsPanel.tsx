@@ -21,7 +21,6 @@ import { useState, type ComponentProps, type ReactNode } from "react";
 import { ThreadDetailsCard } from "./ThreadDetailsCard";
 import { OpenInPicker } from "./OpenInPicker";
 import { ThreadDetailsMachineLoad } from "./ThreadDetailsMachineLoad";
-import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { ModSlot } from "../../mods/ModSlot";
 import type { ModUsageSource } from "../../mods/modUsage";
 import { ThreadAutomationsPanel } from "./ThreadAutomationsPanel";

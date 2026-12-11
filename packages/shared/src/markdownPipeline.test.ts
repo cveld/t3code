@@ -4,7 +4,7 @@ import rehypeRaw from "rehype-raw";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
-import type { Link, Root, RootContent } from "mdast";
+import type { Root, RootContent } from "mdast";
 import { renderCodexCitationsAsMarkdown } from "./codexCitations.ts";
 import { parseMarkdownWithMath } from "./markdownMath.ts";
 import { searchableMessageSegments } from "./threadFindText.ts";
