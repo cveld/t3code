@@ -1,4 +1,6 @@
 import {
+  copilotUsageLimitsFromEvent,
+  copilotTokenUsageFromEvent,
   extractCopilotSubagentUpdate,
   makeCopilotSubagentRouting,
   normalizeDevinSessionUpdate,
@@ -3989,6 +3991,97 @@ describe("AcpAdapterV2", () => {
       assert.equal(parentTools[0]?.title, "Parent tool finished");
     }).pipe(Effect.provide(layerTest)),
   );
+
+  it("normalizes GitHub Copilot subscription quota snapshots", () => {
+    const report = copilotUsageLimitsFromEvent(
+      {
+        quotaSnapshots: {
+          chat: {
+            isUnlimitedEntitlement: true,
+            entitlementRequests: -1,
+            remainingPercentage: 100,
+            resetDate: "2026-12-01T00:00:00Z",
+          },
+          premium_interactions: {
+            isUnlimitedEntitlement: false,
+            entitlementRequests: 3000,
+            usedRequests: 42,
+            remainingPercentage: 98.6,
+            resetDate: "2026-12-01T00:00:00Z",
+          },
+        },
+      },
+      "2026-11-22T13:53:56.667Z",
+    );
+
+    assert.isDefined(report);
+    assert.equal(report?.checkedAt, "2026-11-22T13:53:56.667Z");
+    assert.equal(report?.complete, true);
+    assert.equal(report?.windows.length, 1);
+    assert.deepEqual(report?.windows[0] && { ...report.windows[0], usedPercent: undefined }, {
+      id: "copilot-premium_interactions",
+      kind: "monthly",
+      label: "Copilot plan",
+      usedPercent: undefined,
+      used: 42,
+      limit: 3000,
+      unit: "credits",
+      resetsAt: "2026-12-01T00:00:00Z",
+      windowDurationMins: 43_200,
+    });
+
+    assert.approximately(report?.windows[0]?.usedPercent ?? NaN, 1.4, 0.000_001);
+  });
+
+  it("normalizes GitHub Copilot token usage from extension events", () => {
+    assert.deepEqual(
+      copilotTokenUsageFromEvent({
+        modelCall: { model: "mai-code-2" },
+        responseUsage: {
+          prompt_tokens: 56_965,
+          completion_tokens: 191,
+          prompt_tokens_details: {
+            cached_tokens: 11_776,
+            cache_creation_tokens: 0,
+          },
+          completion_tokens_details: { reasoning_tokens: 25 },
+        },
+        copilotUsage: {
+          token_details: [
+            { token_type: "input", token_count: 45_189 },
+            { token_type: "cache_read", token_count: 11_776 },
+            { token_type: "cache_write", token_count: 0 },
+            { token_type: "output", token_count: 191 },
+          ],
+        },
+      }),
+      {
+        inputTokens: 56_965,
+        cachedInputTokens: 11_776,
+        cacheCreationTokens: 0,
+        outputTokens: 191,
+        reasoningTokens: 25,
+        model: "mai-code-2",
+      },
+    );
+  });
+
+  it("ignores Copilot quota snapshots with no finite allowance", () => {
+    assert.isUndefined(
+      copilotUsageLimitsFromEvent(
+        {
+          quotaSnapshots: {
+            chat: {
+              isUnlimitedEntitlement: true,
+              remainingPercentage: 100,
+            },
+          },
+        },
+        "2026-11-22T13:53:56.667Z",
+      ),
+    );
+    assert.isUndefined(copilotUsageLimitsFromEvent({ quotaSnapshots: {} }, "invalid"));
+  });
 
   it.effect("routes interleaved Copilot subagent output into subagent threads", () =>
     Effect.gen(function* () {

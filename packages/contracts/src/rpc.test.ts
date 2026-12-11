@@ -4,6 +4,8 @@ import * as Schema from "effect/Schema";
 
 import { AssetCreateUrlResult, AttachmentCreateUploadUrlResult } from "./assets.ts";
 import { ORCHESTRATION_V2_WS_METHODS } from "./orchestrationV2.ts";
+import { AuthOrchestrationOperateScope } from "./auth.ts";
+import { clientRpcRequiredScopes } from "./clientRpcPermissions.ts";
 import { WS_METHODS, WsRpcGroup } from "./rpc.ts";
 
 describe("WebSocket RPC contracts", () => {
@@ -78,5 +80,12 @@ describe("WebSocket RPC contracts", () => {
 
     expect(Exit.isSuccess(decode({ ...request, path: null }))).toBe(true);
     expect(Exit.isFailure(decode({ ...request, path: "/repo/.git/hooks" }))).toBe(true);
+  });
+  it("keeps mods.fetch out of the read-only methods", () => {
+    expect(clientRpcRequiredScopes(WS_METHODS.modsFetch, undefined)).toEqual([
+      AuthOrchestrationOperateScope,
+    ]);
+    expect(clientRpcRequiredScopes(WS_METHODS.modsList, undefined)).toEqual([]);
+    expect(WsRpcGroup.requests.has(WS_METHODS.modsRead)).toBe(true);
   });
 });

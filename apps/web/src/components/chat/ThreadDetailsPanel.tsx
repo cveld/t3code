@@ -21,6 +21,9 @@ import { useState, type ComponentProps, type ReactNode } from "react";
 import { ThreadDetailsCard } from "./ThreadDetailsCard";
 import { OpenInPicker } from "./OpenInPicker";
 import { ThreadDetailsMachineLoad } from "./ThreadDetailsMachineLoad";
+import { ThreadDetailsSection } from "./ThreadDetailsSection";
+import { ModSlot } from "../../mods/ModSlot";
+import type { ModUsageSource } from "../../mods/modUsage";
 import { ThreadAutomationsPanel } from "./ThreadAutomationsPanel";
 import { ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
 import { ThreadRepositorySections } from "./ThreadRepositorySections";
@@ -98,6 +101,8 @@ interface ThreadDetailsPanelProps extends Pick<
   onDeleteProjectScript: (scriptId: string) => Promise<ProjectScriptActionResult>;
   usage: ThreadDetailsUsageInput;
   taskList: TaskListPlan | null;
+  /** What UI mods are told about context size, token use and limits. */
+  modUsage?: ModUsageSource;
 }
 
 export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
@@ -326,6 +331,17 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           <>
             <div className="group/details-items">
               <ThreadDetailsBlocks order={order} blocks={blocks} density={density} />
+
+              {density === "full" ? (
+                <ModSlot
+                  slot="thread-details-side"
+                  environmentId={props.environmentId}
+                  threadId={props.threadId}
+                  projectId={props.projectId}
+                  isServerThread={props.isServerThread}
+                  {...(props.modUsage ? { usage: props.modUsage } : {})}
+                />
+              ) : null}
 
               {/* Shown only when no section above has content, so an emptied card can be refilled. */}
               <div className="p-2 group-has-[[data-thread-details-block]:not(:empty)]/details-items:hidden">

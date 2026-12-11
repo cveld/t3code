@@ -85,6 +85,60 @@ describe("AcpRegistryRuntimeCoordinator", () => {
     }).pipe(Effect.provide(AcpRegistryRuntimeCoordinator.layer)),
   );
 
+  it.effect("replays and replaces runtime usage limits per provider instance", () =>
+    Effect.gen(function* () {
+      const coordinator = yield* AcpRegistryRuntimeCoordinator.AcpRegistryRuntimeCoordinator;
+      const instanceId = ProviderInstanceId.make("acpRegistry_copilot");
+      const reports = [
+        {
+          checkedAt: "2026-11-22T13:53:56.667Z",
+          complete: true,
+          windows: [
+            {
+              id: "copilot-premium_interactions",
+              kind: "monthly" as const,
+              label: "Plan",
+              usedPercent: 1.4,
+            },
+          ],
+        },
+        {
+          checkedAt: "2026-11-22T13:54:56.667Z",
+          complete: true,
+          windows: [
+            {
+              id: "copilot-premium_interactions",
+              kind: "monthly" as const,
+              label: "Plan",
+              usedPercent: 2,
+            },
+          ],
+        },
+      ];
+      const received: Array<(typeof reports)[number]> = [];
+      const seen = yield* Deferred.make<void>();
+
+      yield* coordinator.publishUsageLimits(instanceId, reports[0]!);
+      expect(yield* coordinator.getUsageLimits(instanceId)).toEqual(Option.some(reports[0]!));
+      const consumer = yield* coordinator
+        .watchUsageLimits(instanceId, (report) =>
+          Effect.gen(function* () {
+            received.push(report as (typeof reports)[number]);
+            if (received.length === 2) yield* Deferred.succeed(seen, undefined);
+          }),
+        )
+        .pipe(Effect.forkChild);
+      yield* Effect.yieldNow;
+      yield* coordinator.publishUsageLimits(instanceId, reports[1]!);
+      yield* Deferred.await(seen);
+      yield* Fiber.interrupt(consumer);
+
+      expect(received).toEqual(reports);
+      yield* coordinator.clearUsageLimits(instanceId);
+      expect(Option.isNone(yield* coordinator.getUsageLimits(instanceId))).toBe(true);
+    }).pipe(Effect.provide(AcpRegistryRuntimeCoordinator.layer)),
+  );
+
   it.effect("requires matching user consent before accepting URL authentication", () =>
     Effect.gen(function* () {
       const coordinator = yield* AcpRegistryRuntimeCoordinator.AcpRegistryRuntimeCoordinator;

@@ -457,6 +457,7 @@ type AcpPromptOutcomeCheck = (
 ) => Effect.Effect<AcpPromptOutcomeFailure | "completed" | undefined>;
 
 export interface AcpAdapterV2Flavor {
+  readonly augmentTurnTokenUsage?: (sessionId: string, usage: TurnTokenUsage) => TurnTokenUsage;
   readonly buildAttachmentPrompt?: (input: {
     readonly text: string;
     readonly attachments: ReadonlyArray<ChatAttachment>;
@@ -10377,12 +10378,22 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             : {
                 // The prompt tap only captures usage for flavors that declared
                 // per-turn counters, so undeclared agents stay unavailable here.
-                turnTokenUsage: acpPerTurnPromptUsage(
-                  context.promptUsage,
-                  context.subagents.size > 0,
-                  status,
-                  flavor.geminiPromptUsage,
-                ),
+                turnTokenUsage:
+                  flavor.augmentTurnTokenUsage?.(
+                    context.nativeThreadId,
+                    acpPerTurnPromptUsage(
+                      context.promptUsage,
+                      context.subagents.size > 0,
+                      status,
+                      flavor.geminiPromptUsage,
+                    ),
+                  ) ??
+                  acpPerTurnPromptUsage(
+                    context.promptUsage,
+                    context.subagents.size > 0,
+                    status,
+                    flavor.geminiPromptUsage,
+                  ),
               }),
         });
 

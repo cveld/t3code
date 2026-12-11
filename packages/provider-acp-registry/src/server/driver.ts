@@ -31,6 +31,7 @@ import { AcpRegistryAdapterV2Driver, type AcpRegistryAdapterV2DriverEnv } from "
 import { makeAcpRegistryTextGeneration } from "./textGeneration.ts";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
 import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider";
+import { makeUsageLimits } from "@t3tools/provider-core/server/usageLimits";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import {
   defaultProviderContinuationIdentity,
@@ -641,7 +642,10 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
       yield* Effect.addFinalizer(() =>
         runtimeCoordinator.value
           .clearAvailableCommands(instanceId)
-          .pipe(Effect.andThen(runtimeCoordinator.value.clearLiveConfiguration(instanceId))),
+          .pipe(
+            Effect.andThen(runtimeCoordinator.value.clearLiveConfiguration(instanceId)),
+            Effect.andThen(runtimeCoordinator.value.clearUsageLimits(instanceId)),
+          ),
       );
     }
     const random = yield* SecureRandom.SecureRandom;
@@ -764,8 +768,13 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
         return yield* withAcceptedFallback(provider);
       }
       const coordinator = runtimeCoordinator.value;
+      const usageLimits = yield* coordinator.getUsageLimits(instanceId);
+      const withUsageLimits = Option.match(usageLimits, {
+        onNone: () => provider,
+        onSome: (report) => ({ ...provider, usageLimits: makeUsageLimits(report) }),
+      });
       const withCommands = applyAcpRegistryAvailableCommands(
-        provider,
+        withUsageLimits,
         yield* coordinator.getAvailableCommands(instanceId),
       );
       const liveSnapshot = yield* coordinator.getLiveConfigurationWithRevision(instanceId);
@@ -861,7 +870,10 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
       Option.isSome(runtimeCoordinator)
         ? runtimeCoordinator.value
             .clearLiveConfiguration(instanceId)
-            .pipe(Effect.andThen(runtimeCoordinator.value.clearAvailableCommands(instanceId)))
+            .pipe(
+              Effect.andThen(runtimeCoordinator.value.clearAvailableCommands(instanceId)),
+              Effect.andThen(runtimeCoordinator.value.clearUsageLimits(instanceId)),
+            )
         : Effect.void
     ).pipe(Effect.andThen(clearLearnedModels), Effect.andThen(Ref.set(lastAcceptedCatalog, null)));
     const enrichmentCache = yield* Ref.make<AcpRegistryEnrichmentCache>({
@@ -1176,6 +1188,12 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
     const sessionPages = yield* makeAcpRegistrySessionPages.pipe(
       Effect.provideService(SecureRandom.SecureRandom, random),
     );
+    if (Option.isSome(runtimeCoordinator)) {
+      yield* runtimeCoordinator.value
+        .watchUsageLimits(instanceId, (report) => snapshot.applyUsageLimits(report))
+        .pipe(Effect.forkScoped);
+    }
+
     const provideAcpManagementServices = <A, E>(
       effect: Effect.Effect<
         A,

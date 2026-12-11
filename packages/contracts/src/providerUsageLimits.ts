@@ -18,6 +18,9 @@ export const ServerProviderUsageWindow = Schema.Struct({
   modelIds: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
   providerIds: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
   usedPercent: Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 100 })),
+  used: Schema.optional(Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))),
+  limit: Schema.optional(Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))),
+  unit: Schema.optional(TrimmedNonEmptyString),
   resetsAt: Schema.optional(IsoDateTime),
   windowDurationMins: Schema.optional(NonNegativeInt),
 });
