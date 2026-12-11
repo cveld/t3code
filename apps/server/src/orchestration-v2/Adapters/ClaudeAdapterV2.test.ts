@@ -13019,6 +13019,102 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     ),
   );
 
+  it.effect("tails foreground PowerShell output like Bash on Windows", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fileSystem.makeTempDirectoryScoped({
+        prefix: "t3-claude-powershell-output-",
+      });
+      const harness = yield* makeWakeHarnessWithOptions({
+        environment: { CLAUDE_CODE_TMPDIR: root },
+      });
+      const now = yield* DateTime.now;
+      const toolUseId = "toolu_foreground_powershell";
+      const taskId = "foreground-powershell-task";
+      const tasks = path.join(root, "claude", "project", WAKE_NATIVE_SESSION, "tasks");
+      yield* fileSystem.makeDirectory(tasks, { recursive: true });
+      yield* fileSystem.writeFileString(path.join(tasks, `${taskId}.output`), "tick 1\n");
+
+      yield* harness.runtime.startTurn(
+        makeClaudeTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now,
+          attemptId: RunAttemptId.make("attempt-claude-powershell-output"),
+          text: "Run the loop.",
+          attachments: [],
+        }),
+      );
+      for (const frame of [
+        claudeSdkFrame({
+          type: "assistant",
+          message: {
+            model: "claude-sonnet-4-6",
+            id: "msg_foreground_powershell",
+            type: "message",
+            role: "assistant",
+            content: [
+              {
+                type: "tool_use",
+                id: toolUseId,
+                name: "PowerShell",
+                input: { command: '1..3 | % { "tick $_"; sleep 1 }', description: "Loop" },
+              },
+            ],
+            stop_reason: null,
+            stop_sequence: null,
+            usage: { input_tokens: 1, output_tokens: 1 },
+          },
+          parent_tool_use_id: null,
+          uuid: "00000000-0000-4000-8000-000000000b01",
+          session_id: WAKE_NATIVE_SESSION,
+        }),
+        claudeSdkFrame({
+          type: "system",
+          subtype: "task_started",
+          task_id: taskId,
+          tool_use_id: toolUseId,
+          description: "Loop",
+          is_backgrounded: false,
+          task_type: "local_bash",
+          uuid: "00000000-0000-4000-8000-000000000b02",
+          session_id: WAKE_NATIVE_SESSION,
+        }),
+        claudeSdkFrame({
+          type: "user",
+          message: {
+            role: "user",
+            content: [{ type: "tool_result", tool_use_id: toolUseId, content: "tick 1" }],
+          },
+          parent_tool_use_id: null,
+          uuid: "00000000-0000-4000-8000-000000000b03",
+          session_id: WAKE_NATIVE_SESSION,
+          tool_use_result: { stdout: "tick 1\n", stderr: "", interrupted: false },
+        }),
+        makeResultFrame({ uuid: "00000000-0000-4000-8000-000000000b04", result: "Done." }),
+      ]) {
+        yield* Queue.offer(harness.sdkMessages, frame);
+      }
+      yield* harness.awaitTerminal(1);
+
+      const chunks = harness.events.flatMap((event) =>
+        event.type === "command_output.delta" ? [event.chunk] : [],
+      );
+      assert.deepEqual(chunks, ["tick 1\n"]);
+    }).pipe(
+      Effect.provideService(HostProcess.Platform, "win32"),
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
+  );
+
   it.effect("lets the native SDK acknowledge Stop before closing its own query", () =>
     Effect.gen(function* () {
       let closes = 0;
